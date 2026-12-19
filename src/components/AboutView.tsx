@@ -1,5 +1,5 @@
 import React from 'react';
-import { GraduationCap, Building2, BookOpen, Code2, ArrowRight } from 'lucide-react';
+import { GraduationCap, Building2, BookOpen, Code2, ArrowRight, ExternalLink } from 'lucide-react';
 import { ViewMode } from '../types/course';
 import { allTopics } from '../data/modules';
 import { quizBank } from '../data/quizBank';
@@ -31,17 +31,26 @@ export function AboutView({ onNavigate }: AboutViewProps) {
           <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-400 to-violet-500 text-slate-950 font-extrabold text-2xl flex items-center justify-center shrink-0 shadow-md">
             NA
           </div>
-          <div className="space-y-1.5 min-w-0">
+          <div className="space-y-1.5 min-w-0 flex-1">
             <div className="text-xs font-medium text-indigo-200">
               Web Engineering (CSC-352) · Final Exam Project
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Nazeer Ahmed Khaskheli
+              Nazeer Ahmed
             </h2>
             <p className="text-sm text-slate-200/90">
               BS Computer Science · Department of Computer Science · Sukkur IBA University
             </p>
           </div>
+          <a
+            href="https://nazeer-ahmed-cs.github.io/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            Visit Portfolio
+            <ExternalLink className="w-4 h-4" />
+          </a>
         </div>
       </section>
 

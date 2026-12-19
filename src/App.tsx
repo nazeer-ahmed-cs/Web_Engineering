@@ -311,15 +311,25 @@ export default function App() {
           <footer className="px-4 sm:px-6 lg:px-8 py-5 border-t border-slate-200 dark:border-slate-800/80">
             <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>
-                Designed &amp; Developed by Nazeer Ahmed Khaskheli | BS Computer Science | Sukkur IBA University
+                Designed &amp; Developed by Nazeer Ahmed | BS Computer Science | Sukkur IBA University
               </span>
-              <button
-                type="button"
-                onClick={() => handleNavigate('about')}
-                className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                About Developer
-              </button>
+              <div className="flex items-center gap-4 whitespace-nowrap shrink-0">
+                <a
+                  href="https://nazeer-ahmed-cs.github.io/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  Portfolio
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('about')}
+                  className="font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  About Developer
+                </button>
+              </div>
             </div>
           </footer>
         </div>

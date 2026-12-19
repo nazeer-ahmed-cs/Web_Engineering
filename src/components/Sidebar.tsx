@@ -262,7 +262,7 @@ export function Sidebar({
       <div className="p-3 border-t border-slate-200 dark:border-slate-800/90 shrink-0">
         <button
           type="button"
-          title={isCollapsed ? 'Nazeer Ahmed Khaskheli' : undefined}
+          title={isCollapsed ? 'Nazeer Ahmed' : undefined}
           onClick={() => handleSelect('about')}
           className={`w-full flex items-center ${isCollapsed ? 'justify-center p-1.5' : 'gap-3 p-2'} rounded-xl text-left transition-colors cursor-pointer ${
             currentView === 'about'
@@ -276,7 +276,7 @@ export function Sidebar({
           {!isCollapsed && (
             <div className="min-w-0 flex-1">
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                Nazeer Ahmed Khaskheli
+                Nazeer Ahmed
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
                 Lv.{levelInfo.level} · {levelInfo.currentXp} XP
