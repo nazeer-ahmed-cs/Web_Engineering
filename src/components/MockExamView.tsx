@@ -885,9 +885,35 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
         })}
       </div>
 
+      {/* Separate Practice Sections Strip */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-slate-500 dark:text-slate-400 font-semibold mr-1">Practice Sections:</span>
+        {[
+          { label: 'Topic-wise Practice', action: () => onNavigate('modules') },
+          { label: 'Exam Pattern Practice', action: () => setStudioTab('practice') },
+          { label: 'Simulated Mock Exam', action: () => setStudioTab('simulator') },
+          { label: 'Weak Topics Practice', action: () => onNavigate('revision') },
+          { label: 'Coding & Debugging', action: () => onNavigate('challenges') },
+          { label: 'Output Tracing', action: () => onNavigate('output-predictor') }
+        ].map(link => (
+          <button
+            key={link.label}
+            type="button"
+            onClick={link.action}
+            className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] hover:border-indigo-400 text-slate-700 dark:text-slate-300 font-medium cursor-pointer transition-colors"
+          >
+            {link.label}
+          </button>
+        ))}
+      </div>
+
       {/* ================= TAB 1: CONFIGURABLE EXAM SIMULATOR ================= */}
       {studioTab === 'simulator' && (
         <div className="space-y-6">
+          <div className="rounded-xl px-4 py-2.5 bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/25 text-xs text-indigo-950 dark:text-indigo-200">
+            <strong>Simulated Examination:</strong> All questions in this studio are newly generated practice items modeled on the teacher&apos;s exam style—not official final paper questions or an official marks distribution. Configure marks and duration freely for practice.
+          </div>
+
           {/* Quick Presets */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {[

@@ -14,6 +14,7 @@ import { DailyWorkflowState, QuestionStat, Topic, ViewMode } from '../types/cour
 import { quizBank } from '../data/quizBank';
 import { getModuleById } from '../data/modules';
 import { CodeBlock } from './CodeBlock';
+import { RevisionReferenceSheet } from './RevisionReferenceSheet';
 
 interface RevisionHubViewProps {
   dailyWorkflow: DailyWorkflowState;
@@ -407,6 +408,8 @@ export function RevisionHubView({
           </div>
         )}
       </section>
+
+      <RevisionReferenceSheet />
     </div>
   );
 }

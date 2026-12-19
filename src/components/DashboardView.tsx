@@ -164,10 +164,13 @@ export function DashboardView({
               </div>
             </div>
             <div>
-              <div className="text-xs text-indigo-200">Exam Readiness</div>
+              <div className="text-xs text-indigo-200">Est. Preparation Indicator</div>
               <div className="text-base font-semibold mt-0.5">{readinessLabel}</div>
               <div className="text-xs text-slate-300/80 mt-1 tabular-nums">
                 {stats.completedTopics}/{stats.totalTopics} topics · {stats.activeStreak}d streak
+              </div>
+              <div className="text-[10px] text-indigo-200/70 mt-1">
+                Estimate only, not an exam prediction
               </div>
             </div>
           </div>

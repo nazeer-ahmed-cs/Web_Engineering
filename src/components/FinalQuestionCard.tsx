@@ -733,6 +733,14 @@ export function FinalQuestionCard({
             </span>
           </div>
 
+          {(question.format === 'short-diff' ||
+            question.format === 'debug-rewrite' ||
+            question.format === 'programming') && (
+            <div className="text-[11px] text-slate-600 dark:text-slate-400 italic">
+              Note: Checked via keyword rubric only — compare your response against the model answer below for accurate self-assessment.
+            </div>
+          )}
+
           {/* Expected Output / Reference / Corrected Code */}
           {question.expectedOutput && (
             <div className="p-2.5 rounded-lg bg-[#0b1120] text-emerald-300 font-mono text-xs">
