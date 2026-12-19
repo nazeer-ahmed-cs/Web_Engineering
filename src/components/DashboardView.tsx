@@ -365,7 +365,7 @@ export function DashboardView({
                   Sir&apos;s Quiz &amp; Exam Practice
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                  54 multi-format questions · Drag-and-drop · Timed exam mode
+                  20 Actual Quiz Qs + 54 Style Practice Qs · Drag-and-drop · Timed exam mode
                 </div>
               </div>
             </div>

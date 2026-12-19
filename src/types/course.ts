@@ -294,6 +294,11 @@ export interface SirQuestion {
   concept: string;
   prompt: string;
   code?: string;
+  htmlCode?: string;
+  sourcePage?: string;
+  croppedNote?: string;
+  requiredOrderCount?: number;
+  unusedItemNote?: string;
   // For mcq, true-false, debug, scenario (single-choice)
   options?: string[];
   correctIndex?: number;

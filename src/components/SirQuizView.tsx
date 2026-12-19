@@ -10,14 +10,20 @@ import {
   ArrowUp,
   ArrowDown,
   GripVertical,
-  BookOpen,
-  FileText,
   Lightbulb,
   RotateCcw,
-  ExternalLink
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  FileCheck2,
+  Sparkles,
+  Plus,
+  Trash2,
+  Info
 } from 'lucide-react';
 import { Difficulty, SirQuestion, SirQuestionType, ViewMode } from '../types/course';
 import { sirQuizBank, sirQuestionTypeLabels } from '../data/sirQuizBank';
+import { sirActualQuestions, sirQuestionPatterns, sirExtraPracticeTopics } from '../data/sirActualQuiz';
 import { courseModules, getModuleById } from '../data/modules';
 import { CodeBlock } from './CodeBlock';
 
@@ -39,6 +45,33 @@ type AnswerValue =
   | { kind: 'order'; lines: string[] }
   | { kind: 'match'; map: Record<string, string> }
   | { kind: 'output'; text: string };
+
+const ACTUAL_STATS_STORAGE_KEY = 'csc352-sir-actual-stats-v1';
+
+interface ActualStats {
+  attempts: number;
+  bestPct: number;
+  lastPct: number;
+  missedIds: string[];
+  conceptScores: Record<string, { correct: number; total: number }>;
+}
+
+function loadActualStats(): ActualStats {
+  try {
+    const raw = window.localStorage.getItem(ACTUAL_STATS_STORAGE_KEY);
+    if (!raw) return { attempts: 0, bestPct: 0, lastPct: 0, missedIds: [], conceptScores: {} };
+    const p = JSON.parse(raw);
+    return {
+      attempts: typeof p.attempts === 'number' ? p.attempts : 0,
+      bestPct: typeof p.bestPct === 'number' ? p.bestPct : 0,
+      lastPct: typeof p.lastPct === 'number' ? p.lastPct : 0,
+      missedIds: Array.isArray(p.missedIds) ? p.missedIds : [],
+      conceptScores: p.conceptScores && typeof p.conceptScores === 'object' ? p.conceptScores : {}
+    };
+  } catch {
+    return { attempts: 0, bestPct: 0, lastPct: 0, missedIds: [], conceptScores: {} };
+  }
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -126,11 +159,11 @@ function InteractiveQuestionInput({
               onClick={() => onChange({ kind: 'single', index: idx })}
               className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-3 min-w-0">
                 <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 text-xs font-semibold flex items-center justify-center shrink-0">
                   {question.type === 'true-false' ? (idx === 0 ? 'T' : 'F') : String.fromCharCode(65 + idx)}
                 </span>
-                <span>{opt}</span>
+                <span className="font-mono sm:font-sans break-words">{opt}</span>
               </span>
               {locked && idx === question.correctIndex && <Check className="w-4 h-4 shrink-0" />}
               {locked && isSelected && idx !== question.correctIndex && <X className="w-4 h-4 shrink-0" />}
@@ -172,14 +205,14 @@ function InteractiveQuestionInput({
               onClick={() => toggle(idx)}
               className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-3 min-w-0">
                 <input
                   type="checkbox"
                   checked={checked}
                   readOnly
-                  className="w-4 h-4 accent-indigo-600 pointer-events-none"
+                  className="w-4 h-4 accent-indigo-600 pointer-events-none shrink-0"
                 />
-                <span>{opt}</span>
+                <span className="font-mono sm:font-sans break-words">{opt}</span>
               </span>
               {locked && shouldBeChecked && <Check className="w-4 h-4 shrink-0" />}
               {locked && checked && !shouldBeChecked && <X className="w-4 h-4 shrink-0" />}
@@ -190,8 +223,110 @@ function InteractiveQuestionInput({
     );
   }
 
-  // Drag-and-drop Code Ordering (+ Up/Down controls)
+  // Drag-and-drop Code Ordering (handles BOTH full ordering AND subset ordering with unused distractors!)
   if (question.type === 'drag-order') {
+    const hasDistractor = Boolean(question.requiredOrderCount && question.options && question.options.length > question.requiredOrderCount);
+
+    if (hasDistractor && question.options) {
+      const selected = value?.kind === 'order' ? value.lines : [];
+      const requiredCount = question.requiredOrderCount || (question.orderedLines || []).length;
+      const pool = question.options.filter(opt => !selected.includes(opt));
+
+      const addLine = (line: string) => {
+        if (locked || selected.length >= requiredCount) return;
+        onChange({ kind: 'order', lines: [...selected, line] });
+      };
+      const removeLine = (idx: number) => {
+        if (locked) return;
+        onChange({ kind: 'order', lines: selected.filter((_, i) => i !== idx) });
+      };
+      const move = (from: number, to: number) => {
+        if (locked || to < 0 || to >= selected.length) return;
+        const next = [...selected];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        onChange({ kind: 'order', lines: next });
+      };
+
+      return (
+        <div className="space-y-4">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            Click or drag exactly <strong>{requiredCount}</strong> statements into the execution order slots below. Leave the unused distractor in the tray.
+          </div>
+
+          {/* Available Statements Tray */}
+          {!locked && (
+            <div className="space-y-2 p-3.5 rounded-xl bg-slate-50 dark:bg-[#0d1322] border border-dashed border-slate-300 dark:border-slate-700">
+              <div className="text-[11px] font-semibold text-slate-500">Available Statements</div>
+              <div className="space-y-1.5">
+                {pool.map((line, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    disabled={selected.length >= requiredCount}
+                    onClick={() => addLine(line)}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0b1120] border border-slate-700 text-slate-100 font-mono text-xs text-left hover:border-indigo-400 disabled:opacity-45 cursor-pointer"
+                  >
+                    <span className="break-all">{line}</span>
+                    <Plus className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Ordered Execution Slots */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold text-slate-500">
+              Your Execution Order ({selected.length}/{requiredCount})
+            </div>
+            {selected.length === 0 ? (
+              <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-400 text-center">
+                Add statements from the tray above to build your sequence.
+              </div>
+            ) : (
+              selected.map((line, idx) => {
+                const expectedLine = (question.orderedLines || [])[idx];
+                const ok = locked && line === expectedLine;
+                return (
+                  <div
+                    key={`${idx}-${line}`}
+                    draggable={!locked}
+                    onDragStart={() => setDragIdx(idx)}
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={() => {
+                      if (dragIdx !== null && dragIdx !== idx) move(dragIdx, idx);
+                      setDragIdx(null);
+                    }}
+                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border font-mono text-xs ${
+                      locked
+                        ? ok
+                          ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-rose-50 dark:bg-rose-950/30 border-rose-500 text-rose-800 dark:text-rose-300'
+                        : 'bg-[#0b1120] border-indigo-500/70 text-slate-100 cursor-grab active:cursor-grabbing'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GripVertical className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span className="text-slate-500 tabular-nums shrink-0">{idx + 1}.</span>
+                      <span className="break-all">{line}</span>
+                    </div>
+                    {!locked && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button type="button" disabled={idx === 0} onClick={() => move(idx, idx - 1)} aria-label="Move up" className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
+                        <button type="button" disabled={idx === selected.length - 1} onClick={() => move(idx, idx + 1)} aria-label="Move down" className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => removeLine(idx)} aria-label="Remove line" className="p-1 rounded hover:bg-rose-900/50 text-rose-300 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      );
+    }
+
     const lines = value?.kind === 'order' ? value.lines : shuffledOrderLines;
     const move = (from: number, to: number) => {
       if (locked || to < 0 || to >= lines.length) return;
@@ -231,28 +366,12 @@ function InteractiveQuestionInput({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <GripVertical className="w-4 h-4 text-slate-500 shrink-0" />
                   <span className="text-slate-500 tabular-nums shrink-0">{idx + 1}.</span>
-                  <span className="truncate">{line}</span>
+                  <span className="break-all">{line}</span>
                 </div>
                 {!locked && (
                   <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => move(idx, idx - 1)}
-                      aria-label="Move line up"
-                      className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === lines.length - 1}
-                      onClick={() => move(idx, idx + 1)}
-                      aria-label="Move line down"
-                      className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
+                    <button type="button" disabled={idx === 0} onClick={() => move(idx, idx - 1)} aria-label="Move line up" className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
+                    <button type="button" disabled={idx === lines.length - 1} onClick={() => move(idx, idx + 1)} aria-label="Move line down" className="p-1 rounded hover:bg-slate-800 text-slate-300 disabled:opacity-30 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
                   </div>
                 )}
               </div>
@@ -263,7 +382,7 @@ function InteractiveQuestionInput({
     );
   }
 
-  // Drag-and-Drop + Accessible Dropdown Matching Expressions with Descriptions
+  // Drag-and-Drop + Accessible Dropdown Matching
   if (question.type === 'matching') {
     const currentMap = value?.kind === 'match' ? value.map : {};
     const usedDescs = new Set(Object.values(currentMap));
@@ -272,7 +391,7 @@ function InteractiveQuestionInput({
     return (
       <div className="space-y-3">
         <div className="text-xs text-slate-500 dark:text-slate-400">
-          Drag a description chip onto an expression row, or use the dropdown menu.
+          Drag a chip onto its matching row, or select from the dropdown menu.
         </div>
 
         {!locked && availableDescs.length > 0 && (
@@ -302,10 +421,7 @@ function InteractiveQuestionInput({
               onDrop={e => {
                 e.preventDefault();
                 if (!locked && draggedDesc) {
-                  onChange({
-                    kind: 'match',
-                    map: { ...currentMap, [pair.expression]: draggedDesc }
-                  });
+                  onChange({ kind: 'match', map: { ...currentMap, [pair.expression]: draggedDesc } });
                   setDraggedDesc(null);
                 }
               }}
@@ -323,19 +439,12 @@ function InteractiveQuestionInput({
               <select
                 disabled={locked}
                 value={picked}
-                onChange={e =>
-                  onChange({
-                    kind: 'match',
-                    map: { ...currentMap, [pair.expression]: e.target.value }
-                  })
-                }
+                onChange={e => onChange({ kind: 'match', map: { ...currentMap, [pair.expression]: e.target.value } })}
                 className="md:col-span-7 px-3 py-2 text-xs rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
               >
-                <option value="">Drop chip here or select description...</option>
+                <option value="">Drop chip here or select...</option>
                 {shuffledDescriptions.map((desc, i) => (
-                  <option key={i} value={desc}>
-                    {desc}
-                  </option>
+                  <option key={i} value={desc}>{desc}</option>
                 ))}
               </select>
             </div>
@@ -350,21 +459,21 @@ function InteractiveQuestionInput({
   return (
     <div className="space-y-2">
       <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-        Exact Predicted Output
+        Exact Predicted Console Output
       </label>
       <input
         type="text"
         disabled={locked}
         value={text}
         onChange={e => onChange({ kind: 'output', text: e.target.value })}
-        placeholder="Type console output..."
+        placeholder="Type exact console output..."
         className="w-full px-4 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0b1120] border border-slate-200 dark:border-slate-700 font-mono text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:opacity-75"
       />
     </div>
   );
 }
 
-/* Detailed Teacher Feedback Card */
+/* Detailed Feedback Panel (rendered strictly AFTER submission) */
 function FeedbackBreakdown({
   question,
   isCorrect,
@@ -404,23 +513,29 @@ function FeedbackBreakdown({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
-        <div className="p-3 rounded-xl bg-white/80 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
-          <div className="font-semibold text-slate-900 dark:text-white mb-1">Correct Answer</div>
+        <div className="p-3 rounded-xl bg-white/85 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
+          <div className="font-semibold text-slate-900 dark:text-white mb-1">Verified Answer</div>
           <p className="text-emerald-700 dark:text-emerald-300 font-medium">{question.correctAnswerLabel}</p>
         </div>
-        <div className="p-3 rounded-xl bg-white/80 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white/85 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
           <div className="font-semibold text-slate-900 dark:text-white mb-1">Why It Is Correct</div>
           <p className="text-slate-700 dark:text-slate-300">{question.whyCorrect}</p>
         </div>
-        <div className="p-3 rounded-xl bg-white/80 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white/85 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
           <div className="font-semibold text-slate-900 dark:text-white mb-1">Why Other Options Are Wrong</div>
           <p className="text-slate-700 dark:text-slate-300">{question.whyOthersWrong}</p>
         </div>
-        <div className="p-3 rounded-xl bg-white/80 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
+        <div className="p-3 rounded-xl bg-white/85 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
           <div className="font-semibold text-slate-900 dark:text-white mb-1">Detailed Explanation</div>
           <p className="text-slate-700 dark:text-slate-300">{question.detailedExplanation}</p>
         </div>
       </div>
+
+      {question.unusedItemNote && (
+        <div className="text-xs text-slate-600 dark:text-slate-400 italic">
+          {question.unusedItemNote}
+        </div>
+      )}
 
       <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -438,7 +553,7 @@ function FeedbackBreakdown({
         </div>
         <p className="text-xs text-slate-700 dark:text-slate-300">{question.similarQuestion.prompt}</p>
         {showSimilar && (
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300 p-2.5 rounded-lg bg-white/80 dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300 p-2.5 rounded-lg bg-white/85 dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800">
             Answer: {question.similarQuestion.answer}
           </p>
         )}
@@ -448,9 +563,28 @@ function FeedbackBreakdown({
 }
 
 export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOutcome }: SirQuizViewProps) {
-  const [tab, setTab] = useState<'practice' | 'exam' | 'pdf-ref'>('practice');
+  const [tab, setTab] = useState<'actual' | 'style' | 'exam'>('actual');
 
-  // Practice Generator filters
+  // === TAB 1: SIR'S ACTUAL QUIZ (20 original questions, Pages 1–13) ===
+  const [actualStats, setActualStats] = useState<ActualStats>(loadActualStats);
+  const [actualPool, setActualPool] = useState<SirQuestion[]>(sirActualQuestions);
+  const [actualIdx, setActualIdx] = useState(0);
+  const [actualAnswers, setActualAnswers] = useState<Record<string, AnswerValue>>({});
+  const [actualChecked, setActualChecked] = useState<Record<string, boolean>>({});
+  const [actualSummaryOpen, setActualSummaryOpen] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [actualRetryMode, setActualRetryMode] = useState(false);
+
+  // Persist Sir's Actual Quiz stats locally
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACTUAL_STATS_STORAGE_KEY, JSON.stringify(actualStats));
+    } catch {
+      // ignore storage errors
+    }
+  }, [actualStats]);
+
+  // === TAB 2: SIR'S STYLE PRACTICE (54 generated questions) ===
   const [modFilter, setModFilter] = useState<string>('all');
   const [diffFilter, setDiffFilter] = useState<'all' | Difficulty>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | SirQuestionType>('all');
@@ -458,12 +592,23 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
   const [practiceAnswers, setPracticeAnswers] = useState<Record<string, AnswerValue>>({});
   const [practiceChecked, setPracticeChecked] = useState<Record<string, boolean>>({});
 
-  // Precompute stable shuffled options for drag-order & matching
+  // === TAB 3: TIMED EXAM SIMULATION ===
+  const [examSource, setExamSource] = useState<'actual' | 'style' | 'both'>('both');
+  const [examDuration, setExamDuration] = useState(20);
+  const [examSize, setExamSize] = useState(12);
+  const [examItems, setExamItems] = useState<SirQuestion[]>([]);
+  const [examIdx, setExamIdx] = useState(0);
+  const [examAnswers, setExamAnswers] = useState<Record<string, AnswerValue>>({});
+  const [examFlags, setExamFlags] = useState<string[]>([]);
+  const [examRemaining, setExamRemaining] = useState(0);
+  const [examSubmitted, setExamSubmitted] = useState(false);
+
+  // Stable shuffled options across BOTH Actual + Style question banks
   const shuffledLookup = useMemo(() => {
     const orderMap: Record<string, string[]> = {};
     const descMap: Record<string, string[]> = {};
-    for (const q of sirQuizBank) {
-      if (q.orderedLines) orderMap[q.id] = shuffle(q.orderedLines);
+    for (const q of [...sirActualQuestions, ...sirQuizBank]) {
+      if (q.orderedLines && !q.requiredOrderCount) orderMap[q.id] = shuffle(q.orderedLines);
       if (q.pairs) descMap[q.id] = shuffle(q.pairs.map(p => p.description));
     }
     return { orderMap, descMap };
@@ -480,19 +625,67 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
 
   const safePracticeIdx = filteredPractice.length > 0 ? Math.min(practiceIdx, filteredPractice.length - 1) : 0;
   const activePractice = filteredPractice[safePracticeIdx];
+  const activeActual = actualPool[Math.min(actualIdx, Math.max(0, actualPool.length - 1))];
 
-  // Exam Simulation State
-  const [examDuration, setExamDuration] = useState(20);
-  const [examSize, setExamSize] = useState(12);
-  const [examItems, setExamItems] = useState<SirQuestion[]>([]);
-  const [examIdx, setExamIdx] = useState(0);
-  const [examAnswers, setExamAnswers] = useState<Record<string, AnswerValue>>({});
-  const [examFlags, setExamFlags] = useState<string[]>([]);
-  const [examRemaining, setExamRemaining] = useState(0);
-  const [examSubmitted, setExamSubmitted] = useState(false);
+  const finishActualQuiz = () => {
+    let correctCount = 0;
+    const missed: string[] = [];
+    const nextConcepts = { ...actualStats.conceptScores };
+
+    actualPool.forEach(q => {
+      const ok = evaluateSirAnswer(q, actualAnswers[q.id]);
+      if (ok) correctCount++;
+      else missed.push(q.id);
+      const prev = nextConcepts[q.concept] || { correct: 0, total: 0 };
+      nextConcepts[q.concept] = { correct: prev.correct + (ok ? 1 : 0), total: prev.total + 1 };
+    });
+
+    const pct = actualPool.length > 0 ? Math.round((correctCount / actualPool.length) * 100) : 0;
+    setActualStats(prev => ({
+      attempts: prev.attempts + 1,
+      bestPct: Math.max(prev.bestPct, pct),
+      lastPct: pct,
+      missedIds: missed,
+      conceptScores: nextConcepts
+    }));
+    onRecordQuizResult({
+      label: actualRetryMode ? "Sir's Actual Quiz (Retry)" : "Sir's Actual Quiz (13-Page)",
+      moduleId: 'mod-3',
+      score: correctCount,
+      total: actualPool.length,
+      percentage: pct
+    });
+    setActualSummaryOpen(true);
+  };
+
+  const startActualRetry = (idsToRetry: string[]) => {
+    const subset = sirActualQuestions.filter(q => idsToRetry.includes(q.id));
+    if (subset.length === 0) return;
+    setActualPool(subset);
+    setActualIdx(0);
+    setActualAnswers({});
+    setActualChecked({});
+    setActualSummaryOpen(false);
+    setActualRetryMode(true);
+  };
+
+  const resetActualAll = () => {
+    setActualPool(sirActualQuestions);
+    setActualIdx(0);
+    setActualAnswers({});
+    setActualChecked({});
+    setActualSummaryOpen(false);
+    setActualRetryMode(false);
+  };
 
   const startExam = () => {
-    const picked = shuffle(sirQuizBank).slice(0, Math.min(examSize, sirQuizBank.length));
+    const basePool =
+      examSource === 'actual'
+        ? sirActualQuestions
+        : examSource === 'style'
+        ? sirQuizBank
+        : [...sirActualQuestions, ...sirQuizBank];
+    const picked = shuffle(basePool).slice(0, Math.min(examSize, basePool.length));
     setExamItems(picked);
     setExamIdx(0);
     setExamAnswers({});
@@ -507,7 +700,12 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
     const total = examItems.length;
     const percentage = Math.round((correct / total) * 100);
     onRecordQuizResult({
-      label: "Sir's Quiz Exam Simulation",
+      label:
+        examSource === 'actual'
+          ? "Sir's Actual Quiz Timed Exam"
+          : examSource === 'style'
+          ? "Sir's Style Practice Exam"
+          : "Combined Sir's Quiz Exam",
       moduleId: 'all',
       score: correct,
       total,
@@ -523,7 +721,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
       });
     });
     setExamSubmitted(true);
-  }, [examItems, examAnswers, onRecordQuizResult, onRecordQuestionOutcome]);
+  }, [examItems, examAnswers, examSource, onRecordQuizResult, onRecordQuestionOutcome]);
 
   useEffect(() => {
     if (tab !== 'exam' || examItems.length === 0 || examSubmitted) return;
@@ -543,43 +741,346 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
   return (
     <div className="max-w-5xl mx-auto space-y-6 animate-view-enter">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
             Sir&apos;s Quiz &amp; Exam Practice
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            54 multi-format reasoning questions spanning all 6 CSC-352 modules and 8 interactive exam formats.
+            Original 13-page teacher quiz (20 questions) kept strictly separate from 54 generated teacher-style practice questions.
           </p>
         </div>
 
-        {/* Mode Switch Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shrink-0 self-start">
-          {[
-            { id: 'practice' as const, label: 'Practice Generator' },
-            { id: 'exam' as const, label: 'Exam Simulation' },
-            { id: 'pdf-ref' as const, label: 'Quiz1.pdf Reference' }
-          ].map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
-                tab === t.id
-                  ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
+        {/* 3 Clear Section Tabs */}
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shrink-0 self-start">
+          <button
+            type="button"
+            onClick={() => setTab('actual')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
+              tab === 'actual' ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileCheck2 className="w-3.5 h-3.5" />
+            Sir&apos;s Actual Quiz (20)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('style')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
+              tab === 'style' ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Sir&apos;s Style Practice (54)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('exam')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap cursor-pointer transition-colors ${
+              tab === 'exam' ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Timed Exam
+          </button>
         </div>
       </div>
 
-      {/* TAB 1: PRACTICE GENERATOR */}
-      {tab === 'practice' && (
+      {/* ================= TAB 1: SIR'S ACTUAL QUIZ (20 ORIGINAL QUESTIONS) ================= */}
+      {tab === 'actual' && (
         <div className="space-y-5">
-          {/* Filters */}
+          {/* Source Attribution & Stats Bar */}
+          <div className="rounded-xl p-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                Original Teacher&apos;s 13-Page Quiz · JavaScript DOM Manipulation
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                Attempts: {actualStats.attempts} · Best: {actualStats.bestPct}% · Last: {actualStats.lastPct}% · Missed: {actualStats.missedIds.length}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {actualStats.missedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => startActualRetry(actualStats.missedIds)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Retry Missed ({actualStats.missedIds.length})
+                </button>
+              )}
+              {actualRetryMode && (
+                <button
+                  type="button"
+                  onClick={resetActualAll}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                >
+                  Back to All 20
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAnalysis(s => !s)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                Question Patterns
+                {showAnalysis ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Collapsible Teacher Style Analysis */}
+          {showAnalysis && (
+            <div className="rounded-2xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">9 Teacher Question Patterns</h3>
+                <ul className="space-y-1.5 text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {sirQuestionPatterns.map((p, i) => (
+                    <li key={i}>{i + 1}. {p}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">High-Yield Topics Tested</h3>
+                <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                  {sirExtraPracticeTopics.map((t, i) => (
+                    <span key={i}>• {t}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Summary Screen after completing Sir's Actual Quiz */}
+          {actualSummaryOpen ? (
+            <div className="space-y-5">
+              {(() => {
+                const earned = actualPool.filter(q => evaluateSirAnswer(q, actualAnswers[q.id])).length;
+                const total = actualPool.length;
+                const pct = total > 0 ? Math.round((earned / total) * 100) : 0;
+                const missedIds = actualPool.filter(q => !evaluateSirAnswer(q, actualAnswers[q.id])).map(q => q.id);
+
+                return (
+                  <div className="rounded-2xl p-6 bg-gradient-to-br from-[#141c38] to-[#2e1e5a] text-white space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <div className="text-xs text-indigo-200">
+                          {actualRetryMode ? 'Retry Session Complete' : "Sir's Actual Quiz Complete"}
+                        </div>
+                        <h2 className="text-3xl font-bold mt-1 tabular-nums">
+                          {earned}/{total} Correct ({pct}%)
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {missedIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => startActualRetry(missedIds)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 text-slate-950 font-semibold text-xs cursor-pointer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Retry {missedIds.length} Incorrect
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={resetActualAll}
+                          className="px-4 py-2 rounded-lg bg-white text-slate-900 font-semibold text-xs cursor-pointer"
+                        >
+                          Retake Full Quiz
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Topic-wise performance breakdown */}
+              <div className="rounded-2xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Topic-Wise Performance</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                  {Object.entries(actualStats.conceptScores).map(([concept, sc]) => {
+                    const p = sc.total > 0 ? Math.round((sc.correct / sc.total) * 100) : 0;
+                    return (
+                      <div key={concept} className="p-3 rounded-xl bg-slate-50 dark:bg-[#0d1322] border border-slate-200/80 dark:border-slate-800">
+                        <div className="font-semibold text-slate-900 dark:text-white truncate">{concept}</div>
+                        <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+                          <span>{sc.correct}/{sc.total}</span>
+                          <span className={p >= 75 ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>{p}%</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Full verified answer review */}
+              <div className="space-y-4">
+                {actualPool.map((q, i) => (
+                  <div key={q.id} className="rounded-2xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Question {i + 1} · {q.sourcePage} · {sirQuestionTypeLabels[q.type]} · {q.concept}
+                    </div>
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">{q.prompt}</div>
+                    {q.htmlCode && <CodeBlock code={q.htmlCode} label="HTML" language="html" />}
+                    {q.code && <CodeBlock code={q.code} label="JavaScript" />}
+                    <FeedbackBreakdown
+                      question={q}
+                      isCorrect={evaluateSirAnswer(q, actualAnswers[q.id])}
+                      onOpenTopic={tid => onNavigate('topic', tid)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : activeActual ? (
+            <div className="space-y-4">
+              {/* Compact Question Jumper Strip */}
+              <div className="flex flex-wrap gap-1.5">
+                {actualPool.map((item, i) => {
+                  const checked = Boolean(actualChecked[item.id]);
+                  const ok = checked && evaluateSirAnswer(item, actualAnswers[item.id]);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActualIdx(i)}
+                      className={`w-8 h-8 rounded-lg text-xs font-semibold tabular-nums border cursor-pointer ${
+                        i === actualIdx
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : checked
+                          ? ok
+                            ? 'bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-400'
+                            : 'bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300 border-rose-400'
+                          : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {i + 1}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Actual Question Card */}
+              <div className="rounded-2xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <span className="tabular-nums">
+                    Question {actualIdx + 1} of {actualPool.length} · {activeActual.sourcePage} · {sirQuestionTypeLabels[activeActual.type]} · {activeActual.difficulty} · {activeActual.marks} marks
+                  </span>
+                  <span className="font-medium text-indigo-600 dark:text-indigo-400">{activeActual.concept}</span>
+                </div>
+
+                {activeActual.croppedNote && (
+                  <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                    <span>{activeActual.croppedNote}</span>
+                  </div>
+                )}
+
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                  {activeActual.prompt}
+                </h2>
+
+                {activeActual.htmlCode && <CodeBlock code={activeActual.htmlCode} label="HTML" language="html" />}
+                {activeActual.code && <CodeBlock code={activeActual.code} label="JavaScript" />}
+
+                <InteractiveQuestionInput
+                  question={activeActual}
+                  value={actualAnswers[activeActual.id]}
+                  locked={Boolean(actualChecked[activeActual.id])}
+                  onChange={val => setActualAnswers(prev => ({ ...prev, [activeActual.id]: val }))}
+                  shuffledOrderLines={shuffledLookup.orderMap[activeActual.id] || []}
+                  shuffledDescriptions={shuffledLookup.descMap[activeActual.id] || []}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <button
+                    type="button"
+                    disabled={actualIdx === 0}
+                    onClick={() => setActualIdx(i => Math.max(0, i - 1))}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Previous
+                  </button>
+
+                  {!actualChecked[activeActual.id] ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ans = actualAnswers[activeActual.id];
+                        setActualChecked(prev => ({ ...prev, [activeActual.id]: true }));
+                        onRecordQuestionOutcome?.({
+                          questionId: activeActual.id,
+                          source: 'sir-quiz',
+                          moduleId: activeActual.moduleId,
+                          topicId: activeActual.topicId,
+                          isCorrect: evaluateSirAnswer(activeActual, ans)
+                        });
+                      }}
+                      className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
+                    >
+                      Submit &amp; Verify Answer
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActualChecked(prev => {
+                          const c = { ...prev };
+                          delete c[activeActual.id];
+                          return c;
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Retry This Question
+                    </button>
+                  )}
+
+                  {actualIdx < actualPool.length - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setActualIdx(i => Math.min(actualPool.length - 1, i + 1))}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
+                    >
+                      Next
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={finishActualQuiz}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold cursor-pointer"
+                    >
+                      Finish &amp; View Report
+                    </button>
+                  )}
+                </div>
+
+                {/* Verified Answer Key shown STRICTLY after submit */}
+                {actualChecked[activeActual.id] && (
+                  <FeedbackBreakdown
+                    question={activeActual}
+                    isCorrect={evaluateSirAnswer(activeActual, actualAnswers[activeActual.id])}
+                    onOpenTopic={tid => onNavigate('topic', tid)}
+                  />
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* ================= TAB 2: SIR'S STYLE PRACTICE (54 GENERATED QUESTIONS) ================= */}
+      {tab === 'style' && (
+        <div className="space-y-5">
+          <div className="rounded-xl px-4 py-3 bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/80 dark:border-indigo-500/25 text-xs text-indigo-950 dark:text-indigo-200">
+            These <strong>54 practice questions</strong> are newly written in the style of the teacher&apos;s quiz across all 6 CSC-352 modules. They are kept strictly separate from <strong>Sir&apos;s Actual Quiz</strong>.
+          </div>
+
           <div className="rounded-xl p-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-3">
             <select
               aria-label="Filter by module"
@@ -589,9 +1090,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
             >
               <option value="all">All Modules (54 Qs)</option>
               {courseModules.map(m => (
-                <option key={m.id} value={m.id}>
-                  Module {m.number}: {m.shortTitle}
-                </option>
+                <option key={m.id} value={m.id}>Module {m.number}: {m.shortTitle}</option>
               ))}
             </select>
 
@@ -603,9 +1102,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
             >
               <option value="all">All 8 Question Formats</option>
               {(Object.keys(sirQuestionTypeLabels) as SirQuestionType[]).map(t => (
-                <option key={t} value={t}>
-                  {sirQuestionTypeLabels[t]}
-                </option>
+                <option key={t} value={t}>{sirQuestionTypeLabels[t]}</option>
               ))}
             </select>
 
@@ -630,7 +1127,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
             <div className="rounded-2xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span className="tabular-nums">
-                  Question {safePracticeIdx + 1} of {filteredPractice.length} · Module {getModuleById(activePractice.moduleId)?.number} · {sirQuestionTypeLabels[activePractice.type]} · {activePractice.difficulty} · {activePractice.marks} marks
+                  Practice {safePracticeIdx + 1} of {filteredPractice.length} · Module {getModuleById(activePractice.moduleId)?.number} · {sirQuestionTypeLabels[activePractice.type]} · {activePractice.difficulty} · {activePractice.marks} marks
                 </span>
                 <span className="font-medium text-indigo-600 dark:text-indigo-400">{activePractice.concept}</span>
               </div>
@@ -673,10 +1170,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                       let ans = practiceAnswers[activePractice.id];
                       if (activePractice.type === 'drag-order' && !ans) {
                         ans = { kind: 'order', lines: shuffledLookup.orderMap[activePractice.id] || [] };
-                        setPracticeAnswers(prev => ({
-                          ...prev,
-                          [activePractice.id]: ans!
-                        }));
+                        setPracticeAnswers(prev => ({ ...prev, [activePractice.id]: ans! }));
                       }
                       setPracticeChecked(prev => ({ ...prev, [activePractice.id]: true }));
                       onRecordQuestionOutcome?.({
@@ -701,7 +1195,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                         return copy;
                       });
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Try Again
@@ -731,16 +1225,38 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
         </div>
       )}
 
-      {/* TAB 2: EXAM SIMULATION */}
+      {/* ================= TAB 3: TIMED EXAM SIMULATION ================= */}
       {tab === 'exam' && (
         <div className="space-y-5">
           {examItems.length === 0 ? (
             <div className="rounded-2xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-5">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Teacher-Style Mixed-Format Exam</h2>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Teacher-Style Timed Exam Simulation</h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                  Randomizes across all 8 interactive question types with a live countdown timer and mark-for-review navigation.
+                  Choose which question bank to draw from, set a timer, flag tricky items, and get full post-submission evaluation.
                 </p>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Question Source</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: 'actual' as const, label: "Sir's Actual Quiz (20 Qs)" },
+                    { id: 'style' as const, label: "Sir's Style Practice (54 Qs)" },
+                    { id: 'both' as const, label: 'Combined Mix (74 Qs)' }
+                  ].map(src => (
+                    <button
+                      key={src.id}
+                      type="button"
+                      onClick={() => setExamSource(src.id)}
+                      className={`py-2.5 px-3 text-xs font-semibold rounded-lg border cursor-pointer ${
+                        examSource === src.id ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {src.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -748,37 +1264,15 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Timer Duration</div>
                   <div className="grid grid-cols-3 gap-2">
                     {[10, 20, 30].map(m => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setExamDuration(m)}
-                        className={`py-2 text-xs font-semibold rounded-lg border tabular-nums cursor-pointer ${
-                          examDuration === m
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {m} min
-                      </button>
+                      <button key={m} type="button" onClick={() => setExamDuration(m)} className={`py-2 text-xs font-semibold rounded-lg border tabular-nums cursor-pointer ${examDuration === m ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'}`}>{m} min</button>
                     ))}
                   </div>
                 </div>
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Questions</div>
                   <div className="grid grid-cols-3 gap-2">
-                    {[8, 12, 18].map(n => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setExamSize(n)}
-                        className={`py-2 text-xs font-semibold rounded-lg border tabular-nums cursor-pointer ${
-                          examSize === n
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        {n} Qs
-                      </button>
+                    {[8, 12, 20].map(n => (
+                      <button key={n} type="button" onClick={() => setExamSize(n)} className={`py-2 text-xs font-semibold rounded-lg border tabular-nums cursor-pointer ${examSize === n ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'}`}>{n} Qs</button>
                     ))}
                   </div>
                 </div>
@@ -789,7 +1283,7 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                 onClick={startExam}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
               >
-                Start Teacher-Style Exam
+                Start Timed Exam
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -803,15 +1297,9 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                   <div className="rounded-2xl p-6 bg-gradient-to-br from-[#141c38] to-[#2e1e5a] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <div className="text-xs text-indigo-200">Evaluation Complete</div>
-                      <h2 className="text-3xl font-bold mt-1 tabular-nums">
-                        {earned}/{max} Marks ({pct}%)
-                      </h2>
+                      <h2 className="text-3xl font-bold mt-1 tabular-nums">{earned}/{max} Marks ({pct}%)</h2>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setExamItems([])}
-                      className="px-5 py-2.5 rounded-lg bg-white text-slate-900 font-semibold text-sm cursor-pointer self-start"
-                    >
+                    <button type="button" onClick={() => setExamItems([])} className="px-5 py-2.5 rounded-lg bg-white text-slate-900 font-semibold text-sm cursor-pointer self-start">
                       New Exam
                     </button>
                   </div>
@@ -821,10 +1309,11 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
               {examItems.map((q, idx) => (
                 <div key={q.id} className="rounded-2xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="text-xs text-slate-500 dark:text-slate-400">
-                    Q{idx + 1} · {sirQuestionTypeLabels[q.type]} · {q.difficulty} · {q.marks} marks
+                    Q{idx + 1} · {q.sourcePage ? `Actual Quiz (${q.sourcePage})` : 'Generated Practice'} · {sirQuestionTypeLabels[q.type]} · {q.marks} marks
                   </div>
                   <div className="text-sm font-bold text-slate-900 dark:text-white">{q.prompt}</div>
-                  {q.code && <CodeBlock code={q.code} label="Snippet" />}
+                  {q.htmlCode && <CodeBlock code={q.htmlCode} label="HTML" language="html" />}
+                  {q.code && <CodeBlock code={q.code} label="JavaScript" />}
                   <FeedbackBreakdown
                     question={q}
                     isCorrect={evaluateSirAnswer(q, examAnswers[q.id])}
@@ -837,18 +1326,14 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
             <div className="space-y-4">
               <div className="rounded-xl px-5 py-3 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <span className="text-sm font-semibold text-slate-900 dark:text-white tabular-nums">
-                  Question {examIdx + 1} of {examItems.length} · {sirQuestionTypeLabels[examItems[examIdx].type]}
+                  Question {examIdx + 1} of {examItems.length} · {examItems[examIdx].sourcePage ? `Actual (${examItems[examIdx].sourcePage})` : 'Practice'}
                 </span>
                 <div className="flex items-center gap-3">
                   <span className={`inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums ${examRemaining < 120 ? 'text-rose-500' : 'text-indigo-600 dark:text-indigo-400'}`}>
                     <Clock className="w-4 h-4" />
                     {formatTimer(examRemaining)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={submitExam}
-                    className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                  >
+                  <button type="button" onClick={submitExam} className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
                     Submit Examination
                   </button>
                 </div>
@@ -875,13 +1360,14 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                     </button>
                   </div>
 
-                  {examItems[examIdx].code && <CodeBlock code={examItems[examIdx].code!} label="Code Snippet" />}
+                  {examItems[examIdx].htmlCode && <CodeBlock code={examItems[examIdx].htmlCode!} label="HTML" language="html" />}
+                  {examItems[examIdx].code && <CodeBlock code={examItems[examIdx].code!} label="JavaScript" />}
 
                   <InteractiveQuestionInput
                     question={examItems[examIdx]}
                     value={
                       examAnswers[examItems[examIdx].id] ||
-                      (examItems[examIdx].type === 'drag-order'
+                      (examItems[examIdx].type === 'drag-order' && !examItems[examIdx].requiredOrderCount
                         ? { kind: 'order', lines: shuffledLookup.orderMap[examItems[examIdx].id] || [] }
                         : undefined)
                     }
@@ -892,20 +1378,10 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
                   />
 
                   <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      type="button"
-                      disabled={examIdx === 0}
-                      onClick={() => setExamIdx(i => i - 1)}
-                      className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium disabled:opacity-40 cursor-pointer"
-                    >
+                    <button type="button" disabled={examIdx === 0} onClick={() => setExamIdx(i => i - 1)} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium disabled:opacity-40 cursor-pointer">
                       Previous
                     </button>
-                    <button
-                      type="button"
-                      disabled={examIdx >= examItems.length - 1}
-                      onClick={() => setExamIdx(i => i + 1)}
-                      className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold disabled:opacity-40 cursor-pointer"
-                    >
+                    <button type="button" disabled={examIdx >= examItems.length - 1} onClick={() => setExamIdx(i => i + 1)} className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold disabled:opacity-40 cursor-pointer">
                       Next
                     </button>
                   </div>
@@ -941,42 +1417,6 @@ export function SirQuizView({ onNavigate, onRecordQuizResult, onRecordQuestionOu
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {/* TAB 3: HONEST Quiz1.pdf REFERENCE */}
-      {tab === 'pdf-ref' && (
-        <div className="rounded-2xl p-7 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-4">
-          <div className="flex items-start gap-4">
-            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/35 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Quiz1.pdf Not Yet Attached
-              </h2>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Your uploaded file <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Quiz1.pdf</code> was not included in the project workspace or attached to your message, so I have deliberately avoided inventing fake &ldquo;extracted PDF questions.&rdquo;
-              </p>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Attach <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Quiz1.pdf</code> in your next message and I will read all 13 pages, organize every original question verbatim by category, independently verify every answer key (without trusting screenshot selections), and add them directly into this tab.
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setTab('practice')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              Practice 54 Multi-Format Questions
-            </button>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Covers MCQs, Multi-Select, True/False, Drag-and-Drop Order, Matching, Output Prediction, Debugging &amp; Scenarios.
-            </span>
-          </div>
         </div>
       )}
     </div>
