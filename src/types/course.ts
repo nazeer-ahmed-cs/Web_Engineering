@@ -263,3 +263,110 @@ export interface ProgressState {
   dailyWorkflow: DailyWorkflowState;
 }
 
+export type FinalQuestionFormat =
+  | 'mcq'
+  | 'fill-blank'
+  | 'matching'
+  | 'short-diff'
+  | 'output'
+  | 'complete-code'
+  | 'arrange-code'
+  | 'debug-rewrite'
+  | 'flow-diagram'
+  | 'compare'
+  | 'scenario'
+  | 'programming'
+  | 'calculation'
+  | 'true-false'
+  | 'multi-select';
+
+export type FinalSyllabusCategory =
+  | 'js-fundamentals'
+  | 'vars-types-ops-loops'
+  | 'functions-closures-hof'
+  | 'array-methods'
+  | 'dom-manipulation'
+  | 'events-propagation'
+  | 'storage-cookies'
+  | 'http-rest'
+  | 'json'
+  | 'xhr-fetch'
+  | 'promises-async'
+  | 'es6-features';
+
+export interface FinalMatchingPair {
+  prompt: string;
+  match: string;
+}
+
+export interface FinalCompareRow {
+  criterion: string;
+  colA: string;
+  colB: string;
+  /** Which column(s) are blanked out for the student to fill in exam mode */
+  blankCol?: 'A' | 'B' | 'both';
+}
+
+export interface FinalExamQuestion {
+  id: string;
+  format: FinalQuestionFormat;
+  category: FinalSyllabusCategory;
+  moduleId: string;
+  difficulty: Difficulty;
+  marks: number;
+  title: string;
+  prompt: string;
+  htmlCode?: string;
+  code?: string;
+  // Single-choice (mcq, true-false, scenario)
+  options?: string[];
+  correctIndex?: number;
+  // Multiple-select
+  correctIndices?: number[];
+  // Fill in the blanks / complete-code
+  blankLabels?: string[];
+  acceptedBlanks?: string[][];
+  // Matching
+  pairs?: FinalMatchingPair[];
+  unusedDistractor?: string;
+  // Arrange code in correct order (stored in CORRECT order; UI shuffles)
+  orderedLines?: string[];
+  requiredOrderCount?: number;
+  unusedLineNote?: string;
+  // Output prediction / calculation
+  expectedOutput?: string;
+  acceptedAnswers?: string[];
+  // Short conceptual difference / debug-rewrite / programming
+  rubricKeywords?: string[];
+  referenceAnswer?: string;
+  buggyCode?: string;
+  correctedCode?: string;
+  starterCode?: string;
+  stepByStep?: string[];
+  // Compare technologies
+  compareHeaders?: [string, string, string];
+  compareRows?: FinalCompareRow[];
+  compareWordBank?: string[];
+  // Flow diagram questions (ordered stage labels; UI shuffles)
+  diagramSteps?: { label: string; detail: string }[];
+  diagramHint?: string;
+  // Explanations
+  explanation: string;
+  whyWrong?: string;
+}
+
+export interface FinalFormatMeta {
+  id: FinalQuestionFormat;
+  label: string;
+  shortLabel: string;
+  description: string;
+  defaultMarks: number;
+}
+
+export interface FinalCategoryMeta {
+  id: FinalSyllabusCategory;
+  label: string;
+  shortLabel: string;
+  moduleId: string;
+}
+

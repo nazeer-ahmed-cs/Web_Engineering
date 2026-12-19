@@ -67,7 +67,7 @@ const navGroups: {
       { view: 'output-predictor', label: 'Predict Output', icon: Terminal },
       { view: 'challenges', label: 'Coding Challenges', icon: Trophy },
       { view: 'flashcards', label: 'Flashcards', icon: Layers },
-      { view: 'mock-exam', label: 'Mock Final Exam', icon: GraduationCap },
+      { view: 'mock-exam', label: 'Final Exam Studio', icon: GraduationCap },
       { view: 'about', label: 'About Developer', icon: Info }
     ]
   }

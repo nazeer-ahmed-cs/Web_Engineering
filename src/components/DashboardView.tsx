@@ -352,13 +352,31 @@ export function DashboardView({
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">Quick Practice</h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">Active visual &amp; exam drills</span>
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('mock-exam')}
+            className="w-full mb-3 flex items-center justify-between gap-4 p-4 rounded-xl border border-indigo-200 dark:border-indigo-500/35 bg-indigo-50/70 dark:bg-indigo-500/10 hover:border-indigo-400 dark:hover:border-indigo-400/70 transition-colors text-left cursor-pointer group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <GraduationCap className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
+                  Final Exam Studio
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
+                  14+ formats · 12 syllabus categories · 6 flow diagrams · Configurable marks &amp; timer
+                </div>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          </button>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[
               { view: 'visual-labs' as ViewMode, label: 'Visual Flow Labs', detail: 'Diagrams & animations', icon: GitBranch },
               { view: 'quiz' as ViewMode, label: 'Start MCQ Quiz', detail: '66 exam questions', icon: HelpCircle },
               { view: 'js-playground' as ViewMode, label: 'Code Playground', detail: 'HTML / CSS / JS', icon: Code2 },
               { view: 'output-predictor' as ViewMode, label: 'Predict Output', detail: `${stats.solvedOutputs}/${stats.totalOutputs} solved`, icon: Terminal },
-              { view: 'mock-exam' as ViewMode, label: 'Start Mock Exam', detail: 'Timed simulator', icon: GraduationCap },
+              { view: 'challenges' as ViewMode, label: 'Coding Challenges', detail: `${stats.completedChallenges}/${stats.totalChallenges} solved`, icon: CheckCircle2 },
               { view: 'flashcards' as ViewMode, label: 'Revise Flashcards', detail: `${stats.knownFlashcards}/${stats.totalFlashcards} known`, icon: Layers }
             ].map(action => {
               const Icon = action.icon;

@@ -34,7 +34,7 @@ const viewLabels: Record<ViewMode, string> = {
   'output-predictor': 'Predict Output',
   challenges: 'Coding Challenges',
   flashcards: 'Flashcards',
-  'mock-exam': 'Mock Final Exam',
+  'mock-exam': 'Final Exam Studio',
   about: 'About Developer'
 };
 
