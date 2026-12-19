@@ -98,9 +98,22 @@
   animation: fadeSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Animated SVG flow edge dashes */
+@keyframes flowDashMove {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animate-flow-edge {
+  stroke-dasharray: 8 6;
+  animation: flowDashMove 1.1s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-view-enter,
-  .flashcard-inner {
+  .flashcard-inner,
+  .animate-flow-edge {
     animation: none !important;
     transition: none !important;
   }

@@ -14,6 +14,9 @@ export type ViewMode =
   | 'challenges'
   | 'flashcards'
   | 'mock-exam'
+  | 'sir-quiz'
+  | 'visual-labs'
+  | 'revision'
   | 'about';
 
 export interface DefinitionItem {
@@ -170,6 +173,78 @@ export interface ActivityItem {
   targetId?: string;
 }
 
+export interface QuestionStat {
+  questionId: string;
+  source: 'quiz' | 'sir-quiz' | 'topic';
+  moduleId: string;
+  topicId?: string;
+  attempts: number;
+  correct: number;
+  wrong: number;
+  consecutiveCorrect: number;
+  mastered: boolean;
+  lastAttemptAt: number;
+  lastWrongAt?: number;
+}
+
+export interface DailyWorkflowState {
+  date: string;
+  topicDone: boolean;
+  reviewDone: boolean;
+  quizDone: boolean;
+  challengeDone: boolean;
+  missedDone: boolean;
+}
+
+export interface BadgeItem {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  progressText: string;
+}
+
+export interface FlowNode {
+  id: string;
+  label: string;
+  sublabel?: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  stepIndex: number;
+  color: 'indigo' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose' | 'slate';
+  title: string;
+  explanation: string;
+  codeExample?: string;
+  analogy?: string;
+}
+
+export interface FlowEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  curved?: 'up' | 'down' | 'loop-bottom';
+  activeAtStep?: number;
+}
+
+export type FlowCategory = 'JavaScript' | 'DOM' | 'Web Working' | 'Storage & Cookies';
+
+export interface FlowDiagramData {
+  id: string;
+  title: string;
+  category: FlowCategory;
+  moduleId: string;
+  description: string;
+  analogy?: string;
+  viewBoxWidth: number;
+  viewBoxHeight: number;
+  nodes: FlowNode[];
+  edges: FlowEdge[];
+  stepOrder: string[];
+}
+
 export interface ProgressState {
   completedTopicIds: string[];
   lastVisitedTopicId: string | null;
@@ -180,4 +255,62 @@ export interface ProgressState {
   examHistory: ExamAttempt[];
   recentActivity: ActivityItem[];
   theme: 'light' | 'dark';
+  xp: number;
+  streakDays: number;
+  lastStudyDate: string | null;
+  studyDates: string[];
+  weeklyActivity: Record<string, number>;
+  questionStats: Record<string, QuestionStat>;
+  dailyWorkflow: DailyWorkflowState;
 }
+
+export type SirQuestionType =
+  | 'mcq'
+  | 'multi-select'
+  | 'true-false'
+  | 'drag-order'
+  | 'matching'
+  | 'output'
+  | 'debug'
+  | 'scenario';
+
+export interface MatchingPair {
+  expression: string;
+  description: string;
+}
+
+export interface SimilarPractice {
+  prompt: string;
+  answer: string;
+}
+
+export interface SirQuestion {
+  id: string;
+  moduleId: string;
+  topicId: string;
+  type: SirQuestionType;
+  difficulty: Difficulty;
+  marks: number;
+  concept: string;
+  prompt: string;
+  code?: string;
+  // For mcq, true-false, debug, scenario (single-choice)
+  options?: string[];
+  correctIndex?: number;
+  // For multi-select
+  correctIndices?: number[];
+  // For drag-order (items in CORRECT order; UI shuffles them)
+  orderedLines?: string[];
+  // For matching
+  pairs?: MatchingPair[];
+  // For output prediction
+  expectedOutput?: string;
+  acceptedOutputs?: string[];
+  // Rich teacher-grade feedback breakdown
+  correctAnswerLabel: string;
+  whyCorrect: string;
+  whyOthersWrong: string;
+  detailedExplanation: string;
+  similarQuestion: SimilarPractice;
+}
+

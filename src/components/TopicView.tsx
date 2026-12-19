@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   CheckCircle2,
   ArrowLeft,
@@ -9,11 +10,17 @@ import {
   AlertTriangle,
   ExternalLink,
   Check,
-  X
+  X,
+  Play,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { Topic, ViewMode } from '../types/course';
 import { getAdjacentTopics, getModuleById } from '../data/modules';
+import { getFlowDiagramForTopic } from '../data/flowDiagrams';
+import { buildSandboxSrcDoc } from '../utils/sandboxRunner';
 import { CodeBlock } from './CodeBlock';
+import { FlowDiagramPlayer } from './FlowDiagramPlayer';
 
 interface TopicViewProps {
   topic: Topic;
@@ -22,6 +29,141 @@ interface TopicViewProps {
   onNavigateTopic: (topicId: string) => void;
   onTryInPlayground: (code: string) => void;
   onNavigateView: (view: ViewMode) => void;
+  onExploreDiagram?: (title: string) => void;
+  onRecordQuestionOutcome?: (payload: {
+    questionId: string;
+    source: 'topic';
+    moduleId: string;
+    topicId: string;
+    isCorrect: boolean;
+  }) => void;
+}
+
+/* Reusable Expandable Learning Card */
+function LearningCard({
+  id,
+  title,
+  subtitle,
+  isOpen,
+  onToggle,
+  children
+}: {
+  id: string;
+  title: string;
+  subtitle?: string;
+  isOpen: boolean;
+  onToggle: (id: string) => void;
+  children: React.ReactNode;
+}) {
+  const prefersReduced = useReducedMotion();
+  return (
+    <section className="rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => onToggle(id)}
+        aria-expanded={isOpen}
+        className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
+      >
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
+          {subtitle && (
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">{subtitle}</p>
+          )}
+        </div>
+        {isOpen ? (
+          <ChevronUp className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+        ) : (
+          <ChevronDown className="w-4.5 h-4.5 text-slate-400 shrink-0" />
+        )}
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReduced ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="px-5 sm:px-6 pb-5 pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-4"
+          >
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+/* Inline sandboxed quick runner inside every topic */
+function InlineDemoRunner({ starterCode }: { starterCode: string }) {
+  const [code, setCode] = useState(starterCode);
+  const [logs, setLogs] = useState<{ type: string; text: string }[]>([]);
+  const [srcDoc, setSrcDoc] = useState('');
+  const [runKey, setRunKey] = useState(0);
+  const runIdRef = useRef('');
+
+  useEffect(() => {
+    setCode(starterCode);
+    setLogs([]);
+    setSrcDoc('');
+  }, [starterCode]);
+
+  useEffect(() => {
+    const handler = (e: MessageEvent) => {
+      const d = e.data;
+      if (!d || d.source !== 'csc352-sandbox' || d.runId !== runIdRef.current) return;
+      if (d.type === 'log' || d.type === 'warn' || d.type === 'error') {
+        setLogs(prev => [...prev, { type: d.type, text: d.text || '' }]);
+      }
+    };
+    window.addEventListener('message', handler);
+    return () => window.removeEventListener('message', handler);
+  }, []);
+
+  const run = () => {
+    const id = `topic-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    runIdRef.current = id;
+    setLogs([]);
+    setSrcDoc(buildSandboxSrcDoc(code, id));
+    setRunKey(k => k + 1);
+  };
+
+  return (
+    <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-[#0b1120]">
+      <div className="px-4 py-2.5 bg-[#0f172a] border-b border-slate-800 flex items-center justify-between gap-2">
+        <span className="text-xs text-slate-300 font-medium">Interactive Sandboxed Code Demo</span>
+        <button
+          type="button"
+          onClick={run}
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+        >
+          <Play className="w-3 h-3" />
+          Run Snippet
+        </button>
+      </div>
+      <textarea
+        value={code}
+        onChange={e => setCode(e.target.value)}
+        spellCheck={false}
+        rows={6}
+        aria-label="Topic interactive demo editor"
+        className="w-full code-editor p-3.5 bg-[#0b1120] text-slate-100 text-xs leading-relaxed focus:outline-none thin-scroll"
+      />
+      <div className="px-3.5 py-2.5 bg-[#070b14] border-t border-slate-800 font-mono text-xs space-y-1 min-h-[44px]">
+        {logs.length === 0 ? (
+          <span className="text-slate-500">Click &ldquo;Run Snippet&rdquo; to see live sandboxed console output.</span>
+        ) : (
+          logs.map((l, i) => (
+            <div key={i} className={l.type === 'error' ? 'text-rose-300' : l.type === 'warn' ? 'text-amber-300' : 'text-emerald-300'}>
+              {l.type === 'error' ? '[ERROR] ' : '> '}{l.text}
+            </div>
+          ))
+        )}
+      </div>
+      {srcDoc && (
+        <iframe key={runKey} title="Topic code demo sandbox" sandbox="allow-scripts" srcDoc={srcDoc} className="hidden" />
+      )}
+    </div>
+  );
 }
 
 /* Inline interactive Request/Response Cycle Diagram for Module 5 */
@@ -52,9 +194,7 @@ function RequestResponseWidget() {
               type="button"
               onClick={() => { setMethod(m); setPhase(0); }}
               className={`px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer ${
-                method === m
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                method === m ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               {m}
@@ -63,7 +203,6 @@ function RequestResponseWidget() {
         </div>
       </div>
 
-      {/* Visual SVG Flow */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center text-center">
         <div className={`p-4 rounded-xl border ${phase === 0 ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/15' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]'}`}>
           <div className="text-xs text-slate-500 dark:text-slate-400">Client</div>
@@ -75,7 +214,7 @@ function RequestResponseWidget() {
           <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">REST Server</div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Validates &amp; queries DB</div>
         </div>
-        <div className={`p-4 rounded-xl border ${phase === 2 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/15' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]'}`}>
+        <div className={`p-4 rounded-xl border ${phase === 2 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827]'}`}>
           <div className="text-xs text-slate-500 dark:text-slate-400">HTTP Response</div>
           <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400 mt-0.5 tabular-nums">{current.status}</div>
           <div className="text-[11px] font-mono text-slate-600 dark:text-slate-300 mt-1 truncate">{current.body}</div>
@@ -118,11 +257,7 @@ function JsonTesterWidget() {
     <div className="rounded-xl p-5 bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-sm font-bold text-slate-900 dark:text-white">Live JSON Validator &amp; Tester</h4>
-        <button
-          type="button"
-          onClick={handleParse}
-          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
-        >
+        <button type="button" onClick={handleParse} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
           Test JSON.parse()
         </button>
       </div>
@@ -134,9 +269,7 @@ function JsonTesterWidget() {
       />
       {result && (
         <pre className={`text-xs p-3 rounded-lg font-mono whitespace-pre-wrap border ${
-          result.ok
-            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-            : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
+          result.ok ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300'
         }`}>
           {result.text}
         </pre>
@@ -171,15 +304,9 @@ function FetchDemoWidget() {
     <div className="rounded-xl p-5 bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 space-y-3">
       <h4 className="text-sm font-bold text-slate-900 dark:text-white">Interactive Fetch Promise Simulator</h4>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => simulate('ok')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
-          Simulate 200 OK
-        </button>
-        <button type="button" onClick={() => simulate('http-error')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white cursor-pointer">
-          Simulate 404 (res.ok = false)
-        </button>
-        <button type="button" onClick={() => simulate('network-error')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">
-          Simulate Network Error
-        </button>
+        <button type="button" onClick={() => simulate('ok')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">Simulate 200 OK</button>
+        <button type="button" onClick={() => simulate('http-error')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-700 text-white cursor-pointer">Simulate 404 (res.ok = false)</button>
+        <button type="button" onClick={() => simulate('network-error')} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">Simulate Network Error</button>
       </div>
       <pre className="text-xs font-mono p-3.5 rounded-lg bg-[#0b1120] text-slate-100 border border-slate-800 whitespace-pre-wrap">
         {status === 'loading' ? 'Loading...' : log}
@@ -188,17 +315,45 @@ function FetchDemoWidget() {
   );
 }
 
+const ALL_SECTION_IDS = [
+  'overview',
+  'explanation',
+  'diagram',
+  'definitions',
+  'code',
+  'demo',
+  'mistakes',
+  'exam',
+  'quiz',
+  'task'
+];
+
 export function TopicView({
   topic,
   isCompleted,
   onToggleCompleted,
   onNavigateTopic,
   onTryInPlayground,
-  onNavigateView
+  onNavigateView,
+  onExploreDiagram,
+  onRecordQuestionOutcome
 }: TopicViewProps) {
   const mod = getModuleById(topic.moduleId);
   const { prev, next } = getAdjacentTopics(topic.id);
+  const matchedDiagram = getFlowDiagramForTopic(topic);
 
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+    overview: true,
+    explanation: true,
+    diagram: true,
+    definitions: false,
+    code: true,
+    demo: true,
+    mistakes: false,
+    exam: false,
+    quiz: true,
+    task: false
+  });
   const [openExamIdx, setOpenExamIdx] = useState<number | null>(0);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
 
@@ -207,28 +362,58 @@ export function TopicView({
     setQuizAnswers({});
   }, [topic.id]);
 
+  const toggleSection = (id: string) => {
+    setOpenSections(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const setAllSections = (open: boolean) => {
+    const nextState: Record<string, boolean> = {};
+    ALL_SECTION_IDS.forEach(k => (nextState[k] = open));
+    setOpenSections(nextState);
+  };
+
   return (
-    <article className="max-w-4xl mx-auto space-y-8 animate-view-enter">
+    <article className="max-w-4xl mx-auto space-y-5 animate-view-enter">
       {/* Header */}
-      <header className="space-y-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>Module {mod?.number}: {mod?.title}</span>
-          <span aria-hidden="true">·</span>
-          <span>Topic {topic.order}</span>
-          <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" />
-            {topic.estimatedMinutes} min read
-          </span>
-          {isCompleted && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Completed
-              </span>
-            </>
-          )}
+      <header className="space-y-4 pb-5 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span>Module {mod?.number}: {mod?.title}</span>
+            <span aria-hidden="true">·</span>
+            <span>Topic {topic.order}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" />
+              {topic.estimatedMinutes} min
+            </span>
+            {isCompleted && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Completed (+50 XP)
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setAllSections(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <Maximize2 className="w-3 h-3" />
+              Expand All
+            </button>
+            <button
+              type="button"
+              onClick={() => setAllSections(false)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <Minimize2 className="w-3 h-3" />
+              Collapse All
+            </button>
+          </div>
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -238,32 +423,40 @@ export function TopicView({
           {topic.summary}
         </p>
 
-        {/* Interactive Lab Shortcut */}
-        {topic.interactiveWidget === 'dom-link' && (
+        <div className="flex flex-wrap gap-2">
+          {topic.interactiveWidget === 'dom-link' && (
+            <button
+              type="button"
+              onClick={() => onNavigateView('dom-playground')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer"
+            >
+              Open Interactive DOM Playground
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {topic.interactiveWidget === 'events-link' && (
+            <button
+              type="button"
+              onClick={() => onNavigateView('events-lab')}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer"
+            >
+              Open Interactive Events Lab
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => onNavigateView('dom-playground')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 cursor-pointer"
+            onClick={() => onNavigateView('visual-labs')}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           >
-            Open Interactive DOM Playground
+            Open Full Visual Flow Labs
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
-        )}
-        {topic.interactiveWidget === 'events-link' && (
-          <button
-            type="button"
-            onClick={() => onNavigateView('events-lab')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 cursor-pointer"
-          >
-            Open Interactive Events Lab
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
-        )}
+        </div>
       </header>
 
-      {/* 1. Learning Objectives */}
-      <section className="rounded-xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">1. Learning Objectives</h2>
+      {/* 1. Concept Overview & Learning Objectives */}
+      <LearningCard id="overview" title="1. Concept Overview & Learning Objectives" subtitle="What you will master in this lesson" isOpen={openSections.overview} onToggle={toggleSection}>
         <ul className="space-y-2">
           {topic.objectives.map((obj, idx) => (
             <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300">
@@ -272,11 +465,10 @@ export function TopicView({
             </li>
           ))}
         </ul>
-      </section>
+      </LearningCard>
 
-      {/* 2. Simple Explanation */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">2. Simple Explanation</h2>
+      {/* 2. Simple Explanation & Real-World Analogy */}
+      <LearningCard id="explanation" title="2. Simple Explanation & Real-World Analogy" subtitle="Beginner-friendly breakdown" isOpen={openSections.explanation} onToggle={toggleSection}>
         <div className="text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
           {topic.explanation}
         </div>
@@ -286,65 +478,48 @@ export function TopicView({
             {topic.analogy}
           </div>
         )}
-      </section>
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0d1322] border border-slate-200/80 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          <span className="font-semibold text-slate-900 dark:text-white">Real-World Use Case: </span>
+          {topic.realWorldExample}
+        </div>
+      </LearningCard>
 
-      {/* Optional Embedded Module 5 Interactive Widgets */}
-      {topic.interactiveWidget === 'request-response' && <RequestResponseWidget />}
-      {topic.interactiveWidget === 'json-tester' && <JsonTesterWidget />}
-      {topic.interactiveWidget === 'fetch-demo' && <FetchDemoWidget />}
+      {/* 3. Animated Flow Diagram */}
+      <LearningCard id="diagram" title="3. Animated Interactive Flow Diagram" subtitle={matchedDiagram.title} isOpen={openSections.diagram} onToggle={toggleSection}>
+        <FlowDiagramPlayer diagram={matchedDiagram} compact onExplore={onExploreDiagram} />
+      </LearningCard>
 
-      {/* 3. Important Definitions */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">3. Important Definitions</h2>
+      {/* 4. Important Definitions & Syntax */}
+      <LearningCard id="definitions" title="4. Key Definitions & Syntax" subtitle={`${topic.definitions.length} core terms`} isOpen={openSections.definitions} onToggle={toggleSection}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {topic.definitions.map((def, idx) => (
-            <div
-              key={idx}
-              className="rounded-xl p-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800"
-            >
+            <div key={idx} className="rounded-xl p-4 bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800">
               <div className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">{def.term}</div>
-              <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                {def.definition}
-              </p>
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{def.definition}</p>
             </div>
           ))}
         </div>
-      </section>
-
-      {/* 4. Syntax */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">4. Syntax</h2>
         <CodeBlock code={topic.syntax} label="Syntax Pattern" language="js" />
-      </section>
+      </LearningCard>
 
-      {/* Optional Traditional JS vs ES6 Comparison */}
-      {topic.comparison && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Traditional JS vs ES6 Comparison</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <CodeBlock code={topic.comparison.traditionalCode} label={topic.comparison.traditionalLabel} />
-            <CodeBlock code={topic.comparison.modernCode} label={topic.comparison.modernLabel} />
+      {/* 5. Code Examples & Step-by-Step Explanation */}
+      <LearningCard id="code" title="5. Code Examples & Step-by-Step Walkthrough" subtitle="Annotated example with expected output" isOpen={openSections.code} onToggle={toggleSection}>
+        {topic.comparison && (
+          <div className="space-y-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div className="text-sm font-bold text-slate-900 dark:text-white">Traditional JS vs ES6 Comparison</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <CodeBlock code={topic.comparison.traditionalCode} label={topic.comparison.traditionalLabel} />
+              <CodeBlock code={topic.comparison.modernCode} label={topic.comparison.modernLabel} />
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              <strong className="text-slate-900 dark:text-white">Key Takeaway: </strong>
+              {topic.comparison.takeaway}
+            </p>
           </div>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            <span className="font-semibold text-slate-900 dark:text-white">Key Takeaway: </span>
-            {topic.comparison.takeaway}
-          </p>
-        </section>
-      )}
+        )}
 
-      {/* 5. Code Examples */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">5. Code Example</h2>
-        <CodeBlock
-          code={topic.codeExample}
-          label="Practical Example"
-          onTryInPlayground={onTryInPlayground}
-        />
-      </section>
+        <CodeBlock code={topic.codeExample} label="Practical Example" onTryInPlayground={onTryInPlayground} />
 
-      {/* 6. Step-by-Step Code Explanation */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">6. Step-by-Step Code Explanation</h2>
         <ol className="space-y-2.5">
           {topic.codeExplanation.map((step, idx) => (
             <li key={idx} className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
@@ -355,113 +530,87 @@ export function TopicView({
             </li>
           ))}
         </ol>
-      </section>
 
-      {/* 7. Expected Output */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">7. Expected Output</h2>
-        <pre className="rounded-xl p-4 bg-[#0b1120] border border-slate-800 text-emerald-300 font-mono text-[13px] overflow-x-auto leading-relaxed whitespace-pre-wrap">
-          {topic.expectedOutput}
-        </pre>
-      </section>
+        <div>
+          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Expected Output</div>
+          <pre className="rounded-xl p-4 bg-[#0b1120] border border-slate-800 text-emerald-300 font-mono text-[13px] overflow-x-auto leading-relaxed whitespace-pre-wrap">
+            {topic.expectedOutput}
+          </pre>
+        </div>
 
-      {/* Full 10-Point Array Method Breakdown (Module 2) */}
-      {topic.arrayMethodDetail && (
-        <section className="rounded-xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-5">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            Array Method Deep Dive
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Input Array</div>
-              <code className="block p-3 rounded-lg bg-slate-100 dark:bg-[#0b1120] text-slate-900 dark:text-slate-100 font-mono text-xs">
-                {topic.arrayMethodDetail.inputArray}
-              </code>
+        {topic.arrayMethodDetail && (
+          <div className="rounded-xl p-5 bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Array Method Deep Dive</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div>
+                <div className="text-xs font-semibold text-slate-500 mb-1">Input Array</div>
+                <code className="block p-3 rounded-lg bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 font-mono text-xs">{topic.arrayMethodDetail.inputArray}</code>
+              </div>
+              <div>
+                <div className="text-xs font-semibold text-slate-500 mb-1">Resulting Output</div>
+                <code className="block p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-mono text-xs">{topic.arrayMethodDetail.output}</code>
+              </div>
             </div>
-            <div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Resulting Output</div>
-              <code className="block p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-mono text-xs">
-                {topic.arrayMethodDetail.output}
-              </code>
-            </div>
-          </div>
-
-          <div>
-            <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Step-by-Step Execution Trace</div>
-            <ul className="space-y-1.5 text-sm text-slate-700 dark:text-slate-300">
+            <ul className="space-y-1.5">
               {topic.arrayMethodDetail.stepByStep.map((s, i) => (
-                <li key={i} className="font-mono text-xs p-2 rounded-md bg-slate-50 dark:bg-[#0d1322] border border-slate-200/70 dark:border-slate-800">
-                  {s}
-                </li>
+                <li key={i} className="font-mono text-xs p-2 rounded-md bg-white dark:bg-[#111827] border border-slate-200/70 dark:border-slate-800">{s}</li>
               ))}
             </ul>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-sm">
-            <div>
-              <div className="font-semibold text-slate-900 dark:text-white mb-1">When to Use</div>
-              <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed">{topic.arrayMethodDetail.whenToUse}</p>
-            </div>
-            <div>
-              <div className="font-semibold text-slate-900 dark:text-white mb-1">Common Mistake</div>
-              <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed">{topic.arrayMethodDetail.commonMistake}</p>
-            </div>
-            <div>
-              <div className="font-semibold text-slate-900 dark:text-white mb-1">Comparison with Similar Methods</div>
-              <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed">{topic.arrayMethodDetail.comparison}</p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-xs">
+              <div><div className="font-semibold text-slate-900 dark:text-white mb-1">When to Use</div><p className="text-slate-600 dark:text-slate-300">{topic.arrayMethodDetail.whenToUse}</p></div>
+              <div><div className="font-semibold text-slate-900 dark:text-white mb-1">Common Mistake</div><p className="text-slate-600 dark:text-slate-300">{topic.arrayMethodDetail.commonMistake}</p></div>
+              <div><div className="font-semibold text-slate-900 dark:text-white mb-1">Comparison</div><p className="text-slate-600 dark:text-slate-300">{topic.arrayMethodDetail.comparison}</p></div>
             </div>
           </div>
-        </section>
-      )}
+        )}
+      </LearningCard>
 
-      {/* 8. Real-World Example */}
-      <section className="rounded-xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">8. Real-World Example</h2>
-        <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-          {topic.realWorldExample}
-        </p>
-      </section>
+      {/* 6. Interactive Code Demonstration */}
+      <LearningCard id="demo" title="6. Interactive Code Demonstration" subtitle="Edit and execute safely in the sandbox" isOpen={openSections.demo} onToggle={toggleSection}>
+        {topic.interactiveWidget === 'request-response' && <RequestResponseWidget />}
+        {topic.interactiveWidget === 'json-tester' && <JsonTesterWidget />}
+        {topic.interactiveWidget === 'fetch-demo' && <FetchDemoWidget />}
+        <InlineDemoRunner starterCode={topic.codeExample} />
+      </LearningCard>
 
-      {/* 9. Common Mistakes */}
-      <section className="rounded-xl p-5 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
-        <h2 className="text-lg font-bold text-amber-950 dark:text-amber-200 flex items-center gap-2">
-          <AlertTriangle className="w-4.5 h-4.5 text-amber-600 dark:text-amber-400" />
-          9. Common Mistakes
-        </h2>
-        <ul className="space-y-2">
+      {/* 7. Common Mistakes */}
+      <LearningCard id="mistakes" title="7. Common Mistakes to Avoid" subtitle={`${topic.commonMistakes.length} exam traps`} isOpen={openSections.mistakes} onToggle={toggleSection}>
+        <div className="rounded-xl p-4 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-2">
           {topic.commonMistakes.map((mistake, idx) => (
-            <li key={idx} className="text-sm text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
-              • {mistake}
+            <div key={idx} className="flex items-start gap-2.5 text-sm text-amber-950/90 dark:text-amber-100/90 leading-relaxed">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <span>{mistake}</span>
+            </div>
+          ))}
+        </div>
+      </LearningCard>
+
+      {/* 8. Important Exam Points & Quick Revision */}
+      <LearningCard id="exam" title="8. Important Exam Points & Quick Revision" subtitle="High-yield CSC-352 notes & Q&A" isOpen={openSections.exam} onToggle={toggleSection}>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {topic.quickRevision.map((point, idx) => (
+            <li key={idx} className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300 p-3 rounded-lg bg-slate-50 dark:bg-[#0d1322]">
+              <Check className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
+              <span>{point}</span>
             </li>
           ))}
         </ul>
-      </section>
 
-      {/* 10. Important Exam Questions */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">10. Important Exam Questions</h2>
-        <div className="space-y-2">
+        <div className="space-y-2 pt-2">
           {topic.examQuestions.map((eq, idx) => {
             const isOpen = openExamIdx === idx;
             return (
-              <div
-                key={idx}
-                className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 overflow-hidden"
-              >
+              <div key={idx} className="rounded-xl bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setOpenExamIdx(isOpen ? null : idx)}
-                  className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                  className="w-full flex items-center justify-between gap-4 px-4 py-3 text-left text-sm font-semibold text-slate-900 dark:text-white cursor-pointer"
                 >
                   <span>{eq.question}</span>
-                  {isOpen ? (
-                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                  )}
+                  {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
                 </button>
                 {isOpen && (
-                  <div className="px-5 pb-4 pt-1 text-sm text-slate-700 dark:text-slate-300 leading-relaxed border-t border-slate-100 dark:border-slate-800/80">
+                  <div className="px-4 pb-3.5 pt-1 text-sm text-slate-700 dark:text-slate-300 border-t border-slate-200/70 dark:border-slate-800/80">
                     {eq.answer}
                   </div>
                 )}
@@ -469,57 +618,40 @@ export function TopicView({
             );
           })}
         </div>
-      </section>
+      </LearningCard>
 
-      {/* 11. Quick Revision */}
-      <section className="rounded-xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">11. Quick Revision</h2>
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {topic.quickRevision.map((point, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300 p-3 rounded-lg bg-slate-50 dark:bg-[#0d1322]"
-            >
-              <Check className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
-              <span>{point}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* 12. Practice Quiz */}
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold text-slate-900 dark:text-white">12. Topic Practice Quiz</h2>
+      {/* 9. Topic MCQs */}
+      <LearningCard id="quiz" title="9. Topic Practice MCQs" subtitle={`${topic.practiceQuiz.length} quick checks`} isOpen={openSections.quiz} onToggle={toggleSection}>
         <div className="space-y-4">
           {topic.practiceQuiz.map((q, qIdx) => {
             const chosen = quizAnswers[qIdx];
             const answered = chosen !== undefined;
             const isCorrect = chosen === q.correctIndex;
             return (
-              <div
-                key={qIdx}
-                className="rounded-xl p-5 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3"
-              >
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Q{qIdx + 1}. {q.question}
-                </div>
+              <div key={qIdx} className="rounded-xl p-4 bg-slate-50 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">Q{qIdx + 1}. {q.question}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {q.options.map((opt, optIdx) => {
-                    let cls =
-                      'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/70';
+                    let cls = 'bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400';
                     if (answered) {
-                      if (optIdx === q.correctIndex) {
-                        cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-medium';
-                      } else if (optIdx === chosen) {
-                        cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300';
-                      }
+                      if (optIdx === q.correctIndex) cls = 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 font-medium';
+                      else if (optIdx === chosen) cls = 'border-rose-500 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-300';
                     }
                     return (
                       <button
                         key={optIdx}
                         type="button"
                         disabled={answered}
-                        onClick={() => setQuizAnswers(prev => ({ ...prev, [qIdx]: optIdx }))}
+                        onClick={() => {
+                          setQuizAnswers(prev => ({ ...prev, [qIdx]: optIdx }));
+                          onRecordQuestionOutcome?.({
+                            questionId: `${topic.id}-mcq-${qIdx}`,
+                            source: 'topic',
+                            moduleId: topic.moduleId,
+                            topicId: topic.id,
+                            isCorrect: optIdx === q.correctIndex
+                          });
+                        }}
                         className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border text-left text-sm transition-colors cursor-pointer disabled:cursor-default ${cls}`}
                       >
                         <span>{opt}</span>
@@ -531,11 +663,9 @@ export function TopicView({
                 </div>
                 {answered && (
                   <p className={`text-xs leading-relaxed p-3 rounded-lg ${
-                    isCorrect
-                      ? 'bg-emerald-50 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-rose-50 dark:bg-rose-950/25 text-rose-800 dark:text-rose-300'
+                    isCorrect ? 'bg-emerald-50 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50 dark:bg-rose-950/25 text-rose-800 dark:text-rose-300'
                   }`}>
-                    <span className="font-semibold">{isCorrect ? 'Correct! ' : 'Not quite. '}</span>
+                    <span className="font-semibold">{isCorrect ? 'Correct! (+8 XP) ' : 'Not quite. '}</span>
                     {q.explanation}
                   </p>
                 )}
@@ -543,10 +673,25 @@ export function TopicView({
             );
           })}
         </div>
-      </section>
+      </LearningCard>
 
-      {/* Bottom Navigation: Prev / Mark Completed / Next */}
-      <footer className="pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      {/* 10. Practice Task */}
+      <LearningCard id="task" title="10. Hands-On Practice Task" subtitle="Apply what you learned in the full playground" isOpen={openSections.task} onToggle={toggleSection}>
+        <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+          Open the example below in the full <strong>HTML / CSS / JS Playground</strong>, modify at least two values or add an extra console log checking an edge case, then predict the output before clicking Run.
+        </p>
+        <button
+          type="button"
+          onClick={() => onTryInPlayground(topic.codeExample)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+        >
+          <Play className="w-3.5 h-3.5" />
+          Open Practice Task in Playground
+        </button>
+      </LearningCard>
+
+      {/* 11. Bottom Navigation & Mark Completed */}
+      <footer className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <button
           type="button"
           disabled={!prev}
@@ -561,13 +706,11 @@ export function TopicView({
           type="button"
           onClick={() => onToggleCompleted(topic.id)}
           className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-            isCompleted
-              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+            isCompleted ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-indigo-600 hover:bg-indigo-700 text-white'
           }`}
         >
           <CheckCircle2 className="w-4 h-4" />
-          {isCompleted ? 'Completed' : 'Mark as Completed'}
+          {isCompleted ? 'Completed' : 'Mark as Completed (+50 XP)'}
         </button>
 
         <button

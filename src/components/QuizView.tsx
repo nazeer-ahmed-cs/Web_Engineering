@@ -8,6 +8,13 @@ import { CodeBlock } from './CodeBlock';
 interface QuizViewProps {
   quizHistory: QuizResult[];
   onRecordResult: (result: Omit<QuizResult, 'id' | 'timestamp'>) => void;
+  onRecordQuestionOutcome?: (payload: {
+    questionId: string;
+    source: 'quiz';
+    moduleId: string;
+    topicId?: string;
+    isCorrect: boolean;
+  }) => void;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -19,7 +26,7 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-export function QuizView({ quizHistory, onRecordResult }: QuizViewProps) {
+export function QuizView({ quizHistory, onRecordResult, onRecordQuestionOutcome }: QuizViewProps) {
   const [selectedModule, setSelectedModule] = useState<string>('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState<'all' | Difficulty>('all');
   const [questionCount, setQuestionCount] = useState<number>(10);
@@ -50,6 +57,13 @@ export function QuizView({ quizHistory, onRecordResult }: QuizViewProps) {
   const handleSelectOption = (q: QuizQuestion, optIdx: number) => {
     if (answers[q.id] !== undefined) return;
     setAnswers(prev => ({ ...prev, [q.id]: optIdx }));
+    onRecordQuestionOutcome?.({
+      questionId: q.id,
+      source: 'quiz',
+      moduleId: q.moduleId,
+      topicId: q.topicId,
+      isCorrect: optIdx === q.correctIndex
+    });
   };
 
   const handleFinish = () => {
