@@ -11,7 +11,6 @@ import {
   Clock,
   BookOpen,
   RotateCcw,
-  ClipboardCheck,
   GitBranch,
   Flame,
   Award,
@@ -353,24 +352,6 @@ export function DashboardView({
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">Quick Practice</h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">Active visual &amp; exam drills</span>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('sir-quiz')}
-            className="w-full mb-3 flex items-center justify-between gap-4 p-4 rounded-xl border border-indigo-200 dark:border-indigo-500/35 bg-indigo-50/70 dark:bg-indigo-500/10 hover:border-indigo-400 dark:hover:border-indigo-400/70 transition-colors text-left cursor-pointer group"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <ClipboardCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 truncate">
-                  Sir&apos;s Quiz &amp; Exam Practice
-                </div>
-                <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                  20 Actual Quiz Qs + 54 Style Practice Qs · Drag-and-drop · Timed exam mode
-                </div>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-          </button>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[
               { view: 'visual-labs' as ViewMode, label: 'Visual Flow Labs', detail: 'Diagrams & animations', icon: GitBranch },

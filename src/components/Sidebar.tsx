@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   X,
   Info,
-  ClipboardCheck,
   GitBranch,
   Sparkles,
   PanelLeftClose,
@@ -68,7 +67,6 @@ const navGroups: {
       { view: 'output-predictor', label: 'Predict Output', icon: Terminal },
       { view: 'challenges', label: 'Coding Challenges', icon: Trophy },
       { view: 'flashcards', label: 'Flashcards', icon: Layers },
-      { view: 'sir-quiz', label: "Sir's Quiz Practice", icon: ClipboardCheck },
       { view: 'mock-exam', label: 'Mock Final Exam', icon: GraduationCap },
       { view: 'about', label: 'About Developer', icon: Info }
     ]

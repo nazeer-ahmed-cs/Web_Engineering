@@ -14,7 +14,6 @@ export type ViewMode =
   | 'challenges'
   | 'flashcards'
   | 'mock-exam'
-  | 'sir-quiz'
   | 'visual-labs'
   | 'revision'
   | 'about';
@@ -175,7 +174,7 @@ export interface ActivityItem {
 
 export interface QuestionStat {
   questionId: string;
-  source: 'quiz' | 'sir-quiz' | 'topic';
+  source: 'quiz' | 'topic';
   moduleId: string;
   topicId?: string;
   attempts: number;
@@ -262,60 +261,5 @@ export interface ProgressState {
   weeklyActivity: Record<string, number>;
   questionStats: Record<string, QuestionStat>;
   dailyWorkflow: DailyWorkflowState;
-}
-
-export type SirQuestionType =
-  | 'mcq'
-  | 'multi-select'
-  | 'true-false'
-  | 'drag-order'
-  | 'matching'
-  | 'output'
-  | 'debug'
-  | 'scenario';
-
-export interface MatchingPair {
-  expression: string;
-  description: string;
-}
-
-export interface SimilarPractice {
-  prompt: string;
-  answer: string;
-}
-
-export interface SirQuestion {
-  id: string;
-  moduleId: string;
-  topicId: string;
-  type: SirQuestionType;
-  difficulty: Difficulty;
-  marks: number;
-  concept: string;
-  prompt: string;
-  code?: string;
-  htmlCode?: string;
-  sourcePage?: string;
-  croppedNote?: string;
-  requiredOrderCount?: number;
-  unusedItemNote?: string;
-  // For mcq, true-false, debug, scenario (single-choice)
-  options?: string[];
-  correctIndex?: number;
-  // For multi-select
-  correctIndices?: number[];
-  // For drag-order (items in CORRECT order; UI shuffles them)
-  orderedLines?: string[];
-  // For matching
-  pairs?: MatchingPair[];
-  // For output prediction
-  expectedOutput?: string;
-  acceptedOutputs?: string[];
-  // Rich teacher-grade feedback breakdown
-  correctAnswerLabel: string;
-  whyCorrect: string;
-  whyOthersWrong: string;
-  detailedExplanation: string;
-  similarQuestion: SimilarPractice;
 }
 

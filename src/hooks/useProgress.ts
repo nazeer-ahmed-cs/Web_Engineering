@@ -265,7 +265,7 @@ export function useProgress() {
   const recordQuestionOutcome = useCallback(
     (payload: {
       questionId: string;
-      source: 'quiz' | 'sir-quiz' | 'topic';
+      source: 'quiz' | 'topic';
       moduleId: string;
       topicId?: string;
       isCorrect: boolean;

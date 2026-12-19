@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { DailyWorkflowState, QuestionStat, Topic, ViewMode } from '../types/course';
 import { quizBank } from '../data/quizBank';
-import { sirQuizBank } from '../data/sirQuizBank';
 import { getModuleById } from '../data/modules';
 import { CodeBlock } from './CodeBlock';
 
@@ -37,7 +36,7 @@ interface RevisionHubViewProps {
   onToggleDailyTask: (key: keyof Omit<DailyWorkflowState, 'date'>) => void;
   onRecordQuestionOutcome: (payload: {
     questionId: string;
-    source: 'quiz' | 'sir-quiz' | 'topic';
+    source: 'quiz' | 'topic';
     moduleId: string;
     topicId?: string;
     isCorrect: boolean;
@@ -79,23 +78,6 @@ export function RevisionHubView({
               options: q.options as string[],
               correctIndex: q.correctIndex,
               explanation: q.explanation,
-              consecutiveCorrect: stat.consecutiveCorrect
-            };
-          }
-        }
-        if (stat.source === 'sir-quiz') {
-          const s = sirQuizBank.find(item => item.id === stat.questionId);
-          if (s && s.options && s.correctIndex !== undefined) {
-            return {
-              id: s.id,
-              source: 'sir-quiz' as const,
-              moduleId: s.moduleId,
-              topicId: s.topicId,
-              prompt: s.prompt,
-              code: s.code,
-              options: s.options,
-              correctIndex: s.correctIndex,
-              explanation: s.detailedExplanation,
               consecutiveCorrect: stat.consecutiveCorrect
             };
           }

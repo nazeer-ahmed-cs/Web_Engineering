@@ -18,7 +18,6 @@ import { CodingChallengesView } from './components/CodingChallengesView';
 import { FlashcardsView } from './components/FlashcardsView';
 import { MockExamView } from './components/MockExamView';
 import { AboutView } from './components/AboutView';
-import { SirQuizView } from './components/SirQuizView';
 import { VisualLabView } from './components/VisualLabView';
 import { RevisionHubView } from './components/RevisionHubView';
 
@@ -35,7 +34,6 @@ const viewLabels: Record<ViewMode, string> = {
   'output-predictor': 'Predict Output',
   challenges: 'Coding Challenges',
   flashcards: 'Flashcards',
-  'sir-quiz': "Sir's Quiz & Exam Practice",
   'mock-exam': 'Mock Final Exam',
   about: 'About Developer'
 };
@@ -292,14 +290,6 @@ export default function App() {
                     examHistory={progress.examHistory}
                     onRecordExam={recordExamAttempt}
                     onNavigate={handleNavigate}
-                  />
-                )}
-
-                {currentView === 'sir-quiz' && (
-                  <SirQuizView
-                    onNavigate={handleNavigate}
-                    onRecordQuizResult={recordQuizResult}
-                    onRecordQuestionOutcome={recordQuestionOutcome}
                   />
                 )}
 
