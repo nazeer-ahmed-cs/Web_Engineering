@@ -1,0 +1,6 @@
+{
+  "name": "Web Engineering Mastery",
+  "description": "CSC-352 interactive final exam preparation platform covering JavaScript Fundamentals, Advanced JS, DOM, Events, Web Working, and ES6 Features with playgrounds, quizzes, challenges, flashcards, and mock exams.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
