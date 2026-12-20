@@ -15,9 +15,19 @@ import {
   Flame,
   Award,
   Sparkles,
-  AlertTriangle
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
-import { courseModules, getTopicById, topicsByModule } from '../data/modules';
+import {
+  courseModules,
+  getTopicById,
+  midtermModules,
+  midtermTopics,
+  postMidtermModules,
+  postMidtermTopics,
+  topicsByModule
+} from '../data/modules';
 import { BadgeItem, ProgressState, Topic, ViewMode } from '../types/course';
 
 interface DashboardViewProps {
@@ -73,6 +83,12 @@ export function DashboardView({
 }: DashboardViewProps) {
   const prefersReduced = useReducedMotion();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showMidterm, setShowMidterm] = useState(false);
+
+  const postDone = postMidtermTopics.filter(t => progress.completedTopicIds.includes(t.id)).length;
+  const postPct = postMidtermTopics.length > 0 ? Math.round((postDone / postMidtermTopics.length) * 100) : 0;
+  const midDone = midtermTopics.filter(t => progress.completedTopicIds.includes(t.id)).length;
+  const midPct = midtermTopics.length > 0 ? Math.round((midDone / midtermTopics.length) * 100) : 0;
 
   const lastTopic = progress.lastVisitedTopicId
     ? getTopicById(progress.lastVisitedTopicId)
@@ -180,7 +196,7 @@ export function DashboardView({
       {/* 6 Core Metrics Strip */}
       <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         {[
-          { label: 'Total Topics', value: stats.totalTopics, sub: '6 syllabus modules' },
+          { label: 'Total Topics', value: stats.totalTopics, sub: `${courseModules.length} modules (70/30 split)` },
           { label: 'Completed Topics', value: stats.completedTopics, sub: `${stats.topicPct}% of syllabus` },
           { label: 'Remaining Topics', value: stats.remainingTopics, sub: 'Ready to study' },
           { label: 'Avg Quiz Score', value: `${stats.avgQuizScore}%`, sub: `${progress.quizResults.length} attempt${progress.quizResults.length === 1 ? '' : 's'}` },
@@ -367,7 +383,7 @@ export function DashboardView({
                   Final Exam Studio
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                  14+ formats · 12 syllabus categories · 6 flow diagrams · Configurable marks &amp; timer
+                  15 formats · 18 categories · 30% Mid / 70% Post-Mid · 97 practice questions
                 </div>
               </div>
             </div>
@@ -406,13 +422,15 @@ export function DashboardView({
         </div>
       </section>
 
-      {/* Course Modules */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
+      {/* Course Modules — Prioritized 70% Post-Midterm / 30% Midterm */}
+      <section className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-xl font-bold text-slate-900 dark:text-white">Course Modules</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-              Complete all 6 CSC-352 syllabus modules in order or focus on weak areas.
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+              Post-Midterm Priority Modules <span className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">(~70% Exam Share)</span>
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              Focus here first: {postDone}/{postMidtermTopics.length} topics completed ({postPct}%). Covers JS through Promises &amp; ES6.
             </p>
           </div>
           <button
@@ -420,12 +438,12 @@ export function DashboardView({
             onClick={() => onNavigate('modules')}
             className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
-            View all topics
+            View all {stats.totalTopics} topics
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {courseModules.map(mod => {
+          {postMidtermModules.map(mod => {
             const modTopics = topicsByModule[mod.id] || [];
             const done = modTopics.filter(t => progress.completedTopicIds.includes(t.id)).length;
             const pct = modTopics.length > 0 ? Math.round((done / modTopics.length) * 100) : 0;
@@ -468,6 +486,70 @@ export function DashboardView({
               </button>
             );
           })}
+        </div>
+
+        {/* Collapsible Midterm Review (30% Weight) */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-5 space-y-4">
+          <button
+            type="button"
+            onClick={() => setShowMidterm(s => !s)}
+            className="w-full flex items-center justify-between gap-4 text-left cursor-pointer"
+          >
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Midterm Review Modules <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">(~30% Exam Share)</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                {midDone}/{midtermTopics.length} topics completed ({midPct}%) · Web Intro, DNS, Categories, Architecture, HTML &amp; CSS
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">
+              {showMidterm ? 'Hide' : 'Expand'}
+              {showMidterm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </span>
+          </button>
+
+          {showMidterm && (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              {midtermModules.map(mod => {
+                const modTopics = topicsByModule[mod.id] || [];
+                const done = modTopics.filter(t => progress.completedTopicIds.includes(t.id)).length;
+                const pct = modTopics.length > 0 ? Math.round((done / modTopics.length) * 100) : 0;
+
+                return (
+                  <button
+                    key={mod.id}
+                    type="button"
+                    onClick={() => onNavigate('modules', mod.id)}
+                    className="flex flex-col justify-between text-left rounded-xl p-4 bg-slate-50/70 dark:bg-[#0d1322] border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-500/60 transition-colors cursor-pointer group"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                        <span className="font-semibold text-amber-700 dark:text-amber-300">
+                          Mid M{mod.number}
+                        </span>
+                        <span className="tabular-nums">
+                          {done}/{modTopics.length} · {pct}%
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-amber-600 dark:group-hover:text-amber-400">
+                        {mod.title}
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">
+                        {mod.description}
+                      </p>
+                    </div>
+                    <div className="mt-3 h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 

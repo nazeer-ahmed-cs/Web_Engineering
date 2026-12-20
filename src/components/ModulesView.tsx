@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Circle, Search, Clock, ArrowRight } from 'lucide-react';
-import { allTopics, courseModules, getModuleById } from '../data/modules';
+import {
+  allTopics,
+  courseModules,
+  getModuleById,
+  midtermModules,
+  midtermTopics,
+  postMidtermModules,
+  postMidtermTopics
+} from '../data/modules';
+import { ExamPart } from '../types/course';
 
 interface ModulesViewProps {
   initialModuleFilter: string | null;
@@ -13,13 +22,37 @@ export function ModulesView({
   completedTopicIds,
   onOpenTopic
 }: ModulesViewProps) {
+  const initialPart: 'all' | ExamPart = initialModuleFilter
+    ? getModuleById(initialModuleFilter)?.examPart === 'midterm'
+      ? 'midterm'
+      : 'post-midterm'
+    : 'all';
+
+  const [partFilter, setPartFilter] = useState<'all' | ExamPart>(initialPart);
   const [selectedModule, setSelectedModule] = useState<string>(initialModuleFilter || 'all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed'>('all');
   const [search, setSearch] = useState('');
 
+  const postDone = useMemo(
+    () => postMidtermTopics.filter(t => completedTopicIds.includes(t.id)).length,
+    [completedTopicIds]
+  );
+  const midDone = useMemo(
+    () => midtermTopics.filter(t => completedTopicIds.includes(t.id)).length,
+    [completedTopicIds]
+  );
+
+  const visibleModules = useMemo(() => {
+    if (partFilter === 'post-midterm') return postMidtermModules;
+    if (partFilter === 'midterm') return midtermModules;
+    return courseModules;
+  }, [partFilter]);
+
   const filteredTopics = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allTopics.filter(topic => {
+      const mod = getModuleById(topic.moduleId);
+      if (partFilter !== 'all' && mod?.examPart !== partFilter) return false;
       if (selectedModule !== 'all' && topic.moduleId !== selectedModule) return false;
       const done = completedTopicIds.includes(topic.id);
       if (statusFilter === 'completed' && !done) return false;
@@ -29,7 +62,7 @@ export function ModulesView({
       }
       return true;
     });
-  }, [selectedModule, statusFilter, search, completedTopicIds]);
+  }, [partFilter, selectedModule, statusFilter, search, completedTopicIds]);
 
   return (
     <div className="space-y-6 animate-view-enter">
@@ -39,7 +72,7 @@ export function ModulesView({
             Course Modules
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            All {allTopics.length} syllabus topics organized across 6 CSC-352 modules.
+            All {allTopics.length} syllabus topics across {courseModules.length} modules ({postMidtermTopics.length} Post-Midterm · 70% share, {midtermTopics.length} Midterm · 30% share).
           </p>
         </div>
 
@@ -53,6 +86,44 @@ export function ModulesView({
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
           />
         </div>
+      </div>
+
+      {/* Confirmed 30/70 Part Switcher */}
+      <div className="flex flex-wrap items-center gap-2 p-1 rounded-xl bg-slate-200/70 dark:bg-[#111827] border border-slate-200 dark:border-slate-800 w-fit">
+        {[
+          {
+            id: 'all' as const,
+            label: `All Syllabus (${allTopics.length})`,
+            sub: `${postDone + midDone}/${allTopics.length}`
+          },
+          {
+            id: 'post-midterm' as const,
+            label: `Post-Midterm · 70% Priority (${postMidtermTopics.length})`,
+            sub: `${postDone}/${postMidtermTopics.length}`
+          },
+          {
+            id: 'midterm' as const,
+            label: `Midterm · 30% Review (${midtermTopics.length})`,
+            sub: `${midDone}/${midtermTopics.length}`
+          }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              setPartFilter(tab.id);
+              setSelectedModule('all');
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-2 ${
+              partFilter === tab.id
+                ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className="text-[11px] opacity-80 tabular-nums">{tab.sub}</span>
+          </button>
+        ))}
       </div>
 
       {/* Module filter tabs */}
@@ -69,7 +140,7 @@ export function ModulesView({
           >
             All Modules
           </button>
-          {courseModules.map(mod => (
+          {visibleModules.map(mod => (
             <button
               key={mod.id}
               type="button"
@@ -80,7 +151,7 @@ export function ModulesView({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              M{mod.number}: {mod.shortTitle}
+              {mod.examPart === 'midterm' ? 'Mid ' : ''}M{mod.number}: {mod.shortTitle}
             </button>
           ))}
         </div>
@@ -116,6 +187,7 @@ export function ModulesView({
           {filteredTopics.map(topic => {
             const mod = getModuleById(topic.moduleId);
             const done = completedTopicIds.includes(topic.id);
+            const isMid = mod?.examPart === 'midterm';
             return (
               <button
                 key={topic.id}
@@ -130,10 +202,21 @@ export function ModulesView({
                     <Circle className="w-5 h-5 text-slate-300 dark:text-slate-600 mt-0.5 shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      Module {mod?.number} · Topic {topic.order} · {mod?.shortTitle}
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          isMid
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                            : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                        }`}
+                      >
+                        {isMid ? 'Midterm 30%' : 'Post-Mid 70%'}
+                      </span>
+                      <span>
+                        Module {mod?.number} · Topic {topic.order} · {mod?.shortTitle}
+                      </span>
                     </div>
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white mt-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
                       {topic.title}
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 line-clamp-2">

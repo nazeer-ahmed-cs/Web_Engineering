@@ -21,7 +21,7 @@ import {
   PanelLeftOpen
 } from 'lucide-react';
 import { ViewMode } from '../types/course';
-import { courseModules, topicsByModule } from '../data/modules';
+import { midtermModules, postMidtermModules, topicsByModule } from '../data/modules';
 
 interface SidebarProps {
   currentView: ViewMode;
@@ -84,6 +84,7 @@ export function Sidebar({
   onCloseMobile
 }: SidebarProps) {
   const [expandedModId, setExpandedModId] = useState<string | null>(activeModuleId || 'mod-1');
+  const [sidebarPart, setSidebarPart] = useState<'post-midterm' | 'midterm'>('post-midterm');
   const [collapsed, setCollapsed] = useState(false);
 
   const handleSelect = (view: ViewMode, targetId?: string) => {
@@ -191,8 +192,32 @@ export function Sidebar({
             <div className="px-3 pb-2 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">
               CSC-352 Syllabus
             </div>
+            <div className="mx-2 mb-2 grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/70">
+              <button
+                type="button"
+                onClick={() => setSidebarPart('post-midterm')}
+                className={`py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                  sidebarPart === 'post-midterm'
+                    ? 'bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Post-Mid (70%)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidebarPart('midterm')}
+                className={`py-1 rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
+                  sidebarPart === 'midterm'
+                    ? 'bg-white dark:bg-amber-600 text-amber-800 dark:text-white shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Mid (30%)
+              </button>
+            </div>
             <div className="space-y-1">
-              {courseModules.map(mod => {
+              {(sidebarPart === 'post-midterm' ? postMidtermModules : midtermModules).map(mod => {
                 const modTopics = topicsByModule[mod.id] || [];
                 const doneCount = modTopics.filter(t => completedTopicIds.includes(t.id)).length;
                 const isExpanded = expandedModId === mod.id;

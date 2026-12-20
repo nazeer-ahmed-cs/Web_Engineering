@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ArrowLeft, ArrowRight, Shuffle, CheckCircle2, RotateCcw, RefreshCw } from 'lucide-react';
 import { flashcards } from '../data/flashcards';
-import { courseModules, getModuleById } from '../data/modules';
+import { postMidtermModules, getModuleById } from '../data/modules';
 import { Flashcard } from '../types/course';
 
 interface FlashcardsViewProps {
@@ -93,7 +93,7 @@ export function FlashcardsView({ statusMap, onSetStatus }: FlashcardsViewProps) 
           >
             All
           </button>
-          {courseModules.map(m => (
+          {postMidtermModules.map(m => (
             <button
               key={m.id}
               type="button"

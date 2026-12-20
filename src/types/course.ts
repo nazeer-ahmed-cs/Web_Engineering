@@ -77,6 +77,8 @@ export interface Topic {
   interactiveWidget?: 'request-response' | 'json-tester' | 'fetch-demo' | 'events-link' | 'dom-link';
 }
 
+export type ExamPart = 'midterm' | 'post-midterm';
+
 export interface CourseModule {
   id: string;
   number: number;
@@ -85,6 +87,8 @@ export interface CourseModule {
   description: string;
   accentColor: string;
   topicsCount: number;
+  examPart?: ExamPart;
+  examWeightPct?: number;
 }
 
 export interface QuizQuestion {
@@ -281,6 +285,12 @@ export type FinalQuestionFormat =
   | 'multi-select';
 
 export type FinalSyllabusCategory =
+  | 'mid-intro-web'
+  | 'mid-dns-comm'
+  | 'mid-web-categories'
+  | 'mid-web-arch'
+  | 'mid-html'
+  | 'mid-css'
   | 'js-fundamentals'
   | 'vars-types-ops-loops'
   | 'functions-closures-hof'
@@ -312,6 +322,7 @@ export interface FinalExamQuestion {
   format: FinalQuestionFormat;
   category: FinalSyllabusCategory;
   moduleId: string;
+  examPart?: ExamPart;
   difficulty: Difficulty;
   marks: number;
   title: string;
@@ -368,5 +379,6 @@ export interface FinalCategoryMeta {
   label: string;
   shortLabel: string;
   moduleId: string;
+  examPart: ExamPart;
 }
 

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Check, X, RotateCcw, ArrowRight, Eye } from 'lucide-react';
 import { quizBank } from '../data/quizBank';
-import { courseModules, getModuleById } from '../data/modules';
+import { postMidtermModules, getModuleById } from '../data/modules';
 import { Difficulty, QuizQuestion, QuizResult } from '../types/course';
 import { CodeBlock } from './CodeBlock';
 
@@ -90,7 +90,7 @@ export function QuizView({ quizHistory, onRecordResult, onRecordQuestionOutcome 
             MCQ Quiz System
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Practice {quizBank.length} unique conceptual, code, output, and error-identification questions across all 6 CSC-352 modules.
+            Practice {quizBank.length} unique conceptual, code, output, and error-identification questions across the 6 post-midterm CSC-352 modules.
           </p>
         </div>
 
@@ -109,7 +109,7 @@ export function QuizView({ quizHistory, onRecordResult, onRecordQuestionOutcome 
               >
                 All Modules (66)
               </button>
-              {courseModules.map(m => (
+              {postMidtermModules.map(m => (
                 <button
                   key={m.id}
                   type="button"

@@ -17,6 +17,7 @@ import {
 import {
   Difficulty,
   ExamAttempt,
+  ExamPart,
   FinalExamQuestion,
   FinalQuestionFormat,
   FinalSyllabusCategory,
@@ -28,7 +29,9 @@ import {
   finalExamBank,
   flowDiagramQuestions,
   getCategoryMeta,
-  getFormatMeta
+  getFormatMeta,
+  midtermExamBank,
+  postMidtermExamBank
 } from '../data/finalExamBank';
 import { allTopics, getModuleById } from '../data/modules';
 import { evaluateFinalAnswer, FinalAnswerValue } from '../utils/finalExamEvaluator';
@@ -116,6 +119,7 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
   }, []);
 
   // ===================== EXAM SIMULATOR STATE =====================
+  const [syllabusSplit, setSyllabusSplit] = useState<'30-70' | 'post-only' | 'mid-only'>('30-70');
   const [targetMarks, setTargetMarks] = useState(50);
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [difficultyFilter, setDifficultyFilter] = useState<'All' | Difficulty>('All');
@@ -147,12 +151,15 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
     unansweredCount: number;
     timeUsedSeconds: number;
     durationMinutes: number;
+    midtermStat: { earned: number; max: number; count: number; accuracy: number };
+    postMidtermStat: { earned: number; max: number; count: number; accuracy: number };
     categoryStats: { category: FinalSyllabusCategory; label: string; earned: number; max: number; accuracy: number; moduleId: string }[];
     formatStats: { format: FinalQuestionFormat; label: string; earned: number; max: number; accuracy: number }[];
     missedQuestionIds: string[];
   } | null>(null);
 
   // ===================== PRACTICE BY FORMAT STATE =====================
+  const [practicePart, setPracticePart] = useState<'all' | ExamPart>('all');
   const [practiceFormat, setPracticeFormat] = useState<'all' | FinalQuestionFormat>('all');
   const [practiceCategory, setPracticeCategory] = useState<'all' | FinalSyllabusCategory>('all');
   const [practiceDifficulty, setPracticeDifficulty] = useState<'All' | Difficulty>('All');
@@ -207,13 +214,43 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
   };
 
   const matchingPoolCount = useMemo(() => {
-    return finalExamBank.filter(
-      q =>
+    return finalExamBank.filter(q => {
+      const part: ExamPart = q.examPart || 'post-midterm';
+      if (syllabusSplit === 'post-only' && part !== 'post-midterm') return false;
+      if (syllabusSplit === 'mid-only' && part !== 'midterm') return false;
+      return (
         selectedCategories.includes(q.category) &&
         selectedFormats.includes(q.format) &&
         (difficultyFilter === 'All' || q.difficulty === difficultyFilter)
-    ).length;
-  }, [selectedCategories, selectedFormats, difficultyFilter]);
+      );
+    }).length;
+  }, [selectedCategories, selectedFormats, difficultyFilter, syllabusSplit]);
+
+  const pickWithFormatDiversity = (pool: FinalExamQuestion[], budgetMarks: number, excludeIds: Set<string>) => {
+    const shuffled = shuffle(pool);
+    const chosen: FinalExamQuestion[] = [];
+    const seenFormats = new Set<FinalQuestionFormat>();
+    let sumMarks = 0;
+
+    for (const q of shuffled) {
+      if (sumMarks >= budgetMarks) break;
+      if (excludeIds.has(q.id)) continue;
+      if (!seenFormats.has(q.format)) {
+        chosen.push(q);
+        excludeIds.add(q.id);
+        seenFormats.add(q.format);
+        sumMarks += q.marks;
+      }
+    }
+    for (const q of shuffled) {
+      if (sumMarks >= budgetMarks) break;
+      if (excludeIds.has(q.id)) continue;
+      chosen.push(q);
+      excludeIds.add(q.id);
+      sumMarks += q.marks;
+    }
+    return { chosen, sumMarks };
+  };
 
   const startExamPaper = (customQuestions?: FinalExamQuestion[], customTitle?: boolean) => {
     let selected: FinalExamQuestion[];
@@ -226,34 +263,35 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
       timeMins = Math.max(10, Math.round(customQuestions.length * 2.5));
       setIsRetryPaper(Boolean(customTitle));
     } else {
-      const pool = finalExamBank.filter(
+      const basePool = finalExamBank.filter(
         q =>
           selectedCategories.includes(q.category) &&
           selectedFormats.includes(q.format) &&
           (difficultyFilter === 'All' || q.difficulty === difficultyFilter)
       );
-      const shuffled = shuffle(pool);
-      const chosen: FinalExamQuestion[] = [];
-      // First pass: grab one from each selected format for authentic exam diversity
-      const seenFormats = new Set<FinalQuestionFormat>();
-      let sumMarks = 0;
-      for (const q of shuffled) {
-        if (sumMarks >= targetMarks) break;
-        if (!seenFormats.has(q.format)) {
-          chosen.push(q);
-          seenFormats.add(q.format);
-          sumMarks += q.marks;
+
+      const usedIds = new Set<string>();
+      if (syllabusSplit === '30-70') {
+        const midPool = basePool.filter(q => q.examPart === 'midterm');
+        const postPool = basePool.filter(q => (q.examPart || 'post-midterm') === 'post-midterm');
+        const midBudget = Math.round(targetMarks * 0.3);
+        const postBudget = targetMarks - midBudget;
+
+        const postPick = pickWithFormatDiversity(postPool, postBudget, usedIds);
+        const midPick = pickWithFormatDiversity(midPool, midBudget, usedIds);
+        const combined = [...postPick.chosen, ...midPick.chosen];
+        let remaining = targetMarks - (postPick.sumMarks + midPick.sumMarks);
+        if (remaining > 0) {
+          const fallbackPick = pickWithFormatDiversity(basePool, remaining, usedIds);
+          combined.push(...fallbackPick.chosen);
         }
+        selected = combined.length > 0 ? combined : shuffle(finalExamBank).slice(0, 8);
+      } else {
+        const partFilter: ExamPart = syllabusSplit === 'mid-only' ? 'midterm' : 'post-midterm';
+        const partPool = basePool.filter(q => (q.examPart || 'post-midterm') === partFilter);
+        const pick = pickWithFormatDiversity(partPool, targetMarks, usedIds);
+        selected = pick.chosen.length > 0 ? pick.chosen : shuffle(partPool.length > 0 ? partPool : finalExamBank).slice(0, 8);
       }
-      // Second pass: fill remaining marks budget
-      for (const q of shuffled) {
-        if (sumMarks >= targetMarks) break;
-        if (!chosen.some(c => c.id === q.id)) {
-          chosen.push(q);
-          sumMarks += q.marks;
-        }
-      }
-      selected = chosen.length > 0 ? chosen : shuffle(finalExamBank).slice(0, 8);
       setIsRetryPaper(false);
     }
 
@@ -290,6 +328,8 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
     const catMap: Record<string, { earned: number; max: number; moduleId: string }> = {};
     const fmtMap: Record<string, { earned: number; max: number }> = {};
     const modMap: Record<string, { earned: number; max: number }> = {};
+    const midScore = { earned: 0, max: 0, count: 0 };
+    const postScore = { earned: 0, max: 0, count: 0 };
     const missedIds: string[] = [];
 
     for (const item of examPaper) {
@@ -297,6 +337,16 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
       const res = evaluateFinalAnswer(q, answers[q.id], item.scaledMarks);
       totalMarks += item.scaledMarks;
       obtainedMarks += res.earned;
+
+      if ((q.examPart || 'post-midterm') === 'midterm') {
+        midScore.earned += res.earned;
+        midScore.max += item.scaledMarks;
+        midScore.count += 1;
+      } else {
+        postScore.earned += res.earned;
+        postScore.max += item.scaledMarks;
+        postScore.count += 1;
+      }
 
       if (!res.isAnswered) {
         unansweredCount++;
@@ -375,6 +425,18 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
       unansweredCount,
       timeUsedSeconds,
       durationMinutes,
+      midtermStat: {
+        earned: Math.round(midScore.earned * 2) / 2,
+        max: midScore.max,
+        count: midScore.count,
+        accuracy: midScore.max > 0 ? Math.round((midScore.earned / midScore.max) * 100) : 0
+      },
+      postMidtermStat: {
+        earned: Math.round(postScore.earned * 2) / 2,
+        max: postScore.max,
+        count: postScore.count,
+        accuracy: postScore.max > 0 ? Math.round((postScore.earned / postScore.max) * 100) : 0
+      },
       categoryStats,
       formatStats,
       missedQuestionIds: missedIds
@@ -414,6 +476,8 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
   // Filtered Practice Pool
   const practicePool = useMemo(() => {
     return finalExamBank.filter(q => {
+      const part: ExamPart = q.examPart || 'post-midterm';
+      if (practicePart !== 'all' && part !== practicePart) return false;
       if (practiceFormat !== 'all' && q.format !== practiceFormat) return false;
       if (practiceCategory !== 'all' && q.category !== practiceCategory) return false;
       if (practiceDifficulty !== 'All' && q.difficulty !== practiceDifficulty) return false;
@@ -423,13 +487,30 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
       }
       return true;
     });
-  }, [practiceFormat, practiceCategory, practiceDifficulty, missedOnly, studioStats]);
+  }, [practicePart, practiceFormat, practiceCategory, practiceDifficulty, missedOnly, studioStats]);
 
   const safePracticeIdx = Math.min(practiceIdx, Math.max(0, practicePool.length - 1));
   const activePractice = practicePool[safePracticeIdx];
 
   const masteredTotal = Object.values(studioStats).filter(s => s.lastCorrect).length;
   const missedTotal = Object.values(studioStats).filter(s => s.attempts > 0 && !s.lastCorrect).length;
+
+  const postMastered = postMidtermExamBank.filter(q => studioStats[q.id]?.lastCorrect).length;
+  const midMastered = midtermExamBank.filter(q => studioStats[q.id]?.lastCorrect).length;
+  const calcPartAccuracy = (bank: FinalExamQuestion[]) => {
+    let attempts = 0;
+    let correct = 0;
+    for (const q of bank) {
+      const st = studioStats[q.id];
+      if (st) {
+        attempts += st.attempts;
+        correct += st.correct;
+      }
+    }
+    return attempts > 0 ? Math.round((correct / attempts) * 100) : null;
+  };
+  const postAccuracy = calcPartAccuracy(postMidtermExamBank);
+  const midAccuracy = calcPartAccuracy(midtermExamBank);
 
   // ===================== ACTIVE EXAM MODE (full focus) =====================
   if (studioTab === 'simulator' && examPaper.length > 0 && !submitted) {
@@ -680,6 +761,48 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
               </div>
             ))}
           </div>
+
+          {/* Separate Post-Midterm (70%) vs Midterm (30%) Performance */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {[
+              {
+                title: 'Post-Midterm Performance (~70% Share)',
+                stat: lastSummary.postMidtermStat,
+                bar: 'bg-indigo-300'
+              },
+              {
+                title: 'Midterm Performance (~30% Share)',
+                stat: lastSummary.midtermStat,
+                bar: 'bg-amber-300'
+              }
+            ]
+              .filter(p => p.stat.count > 0)
+              .map(p => (
+                <div
+                  key={p.title}
+                  className="p-3.5 rounded-xl bg-white/10 border border-white/10 space-y-2"
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="text-indigo-100 font-semibold">{p.title}</span>
+                    <span className="font-bold text-white tabular-nums">
+                      {p.stat.earned}/{p.stat.max} ({p.stat.accuracy}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${p.bar}`}
+                      style={{ width: `${p.stat.accuracy}%` }}
+                    />
+                  </div>
+                  <div className="text-[11px] text-indigo-200/80 tabular-nums">
+                    {p.stat.count} question{p.stat.count === 1 ? '' : 's'} ·{' '}
+                    {lastSummary.totalMarks > 0
+                      ? `${Math.round((p.stat.max / lastSummary.totalMarks) * 100)}% of paper marks`
+                      : '0%'}
+                  </div>
+                </div>
+              ))}
+          </div>
         </div>
 
         {/* Analytics: Topic Weak Areas & Format Breakdown */}
@@ -834,13 +957,18 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
             Final Exam Studio
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Teacher-style final exam simulator covering {FINAL_FORMAT_META.length} question formats across all 12 final syllabus categories ({finalExamBank.length} original questions).
+            Teacher-style final exam simulator covering {FINAL_FORMAT_META.length} formats across {FINAL_SYLLABUS_CATEGORIES.length} categories ({finalExamBank.length} questions: {postMidtermExamBank.length} Post-Midterm · {midtermExamBank.length} Midterm).
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 tabular-nums">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/35 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 tabular-nums">
             <Trophy className="w-3.5 h-3.5" />
-            {masteredTotal}/{finalExamBank.length} Mastered
+            Post-Mid (70%): {postMastered}/{postMidtermExamBank.length}
+            {postAccuracy !== null ? ` · ${postAccuracy}%` : ''}
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 tabular-nums">
+            Midterm (30%): {midMastered}/{midtermExamBank.length}
+            {midAccuracy !== null ? ` · ${midAccuracy}%` : ''}
           </span>
           {missedTotal > 0 && (
             <button
@@ -935,6 +1063,34 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
           </div>
 
           <div className="rounded-2xl p-6 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-6">
+            {/* Syllabus Split Selector */}
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                Confirmed Syllabus Allocation
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: '30-70' as const, label: '30% Mid / 70% Post-Mid', sub: 'Confirmed exam balance' },
+                  { id: 'post-only' as const, label: 'Post-Midterm Only', sub: 'JS, DOM, HTTP, Fetch, ES6 & Promises' },
+                  { id: 'mid-only' as const, label: 'Midterm Review Only', sub: 'Web Intro, DNS, Arch, HTML & CSS' }
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSyllabusSplit(opt.id)}
+                    className={`p-3 rounded-xl border text-left cursor-pointer transition-colors ${
+                      syllabusSplit === opt.id
+                        ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-500 text-indigo-900 dark:text-indigo-200'
+                        : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-indigo-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{opt.label}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{opt.sub}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {/* Target Marks */}
               <div className="space-y-2">
@@ -1014,7 +1170,7 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                {showConfigFilters ? 'Hide' : 'Show'} Syllabus Categories &amp; Formats ({selectedCategories.length}/12 categories · {selectedFormats.length}/{FINAL_FORMAT_META.length} formats)
+                {showConfigFilters ? 'Hide' : 'Show'} Syllabus Categories &amp; Formats ({selectedCategories.length}/{FINAL_SYLLABUS_CATEGORIES.length} categories · {selectedFormats.length}/{FINAL_FORMAT_META.length} formats)
               </button>
               <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 {matchingPoolCount} matching questions
@@ -1023,11 +1179,11 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
 
             {showConfigFilters && (
               <div className="space-y-5">
-                {/* 12 Categories */}
+                {/* All Categories (12 Post-Midterm + 6 Midterm) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                      Final Syllabus Categories (12)
+                      Syllabus Categories ({FINAL_SYLLABUS_CATEGORIES.length}: 12 Post-Midterm · 6 Midterm)
                     </div>
                     <button
                       type="button"
@@ -1146,6 +1302,20 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
         <div className="space-y-4">
           <div className="rounded-2xl p-4 bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3">
             <select
+              value={practicePart}
+              onChange={e => {
+                setPracticePart(e.target.value as 'all' | ExamPart);
+                setPracticeCategory('all');
+                setPracticeIdx(0);
+              }}
+              className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0b1120] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
+            >
+              <option value="all">All Syllabus ({finalExamBank.length})</option>
+              <option value="post-midterm">Post-Midterm · 70% ({postMidtermExamBank.length})</option>
+              <option value="midterm">Midterm · 30% ({midtermExamBank.length})</option>
+            </select>
+
+            <select
               value={practiceFormat}
               onChange={e => {
                 setPracticeFormat(e.target.value as 'all' | FinalQuestionFormat);
@@ -1169,8 +1339,16 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
               }}
               className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0b1120] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
             >
-              <option value="all">All 12 Syllabus Categories</option>
-              {FINAL_SYLLABUS_CATEGORIES.map(c => (
+              <option value="all">
+                {practicePart === 'all'
+                  ? `All ${FINAL_SYLLABUS_CATEGORIES.length} Categories`
+                  : practicePart === 'post-midterm'
+                  ? 'All 12 Post-Mid Categories'
+                  : 'All 6 Midterm Categories'}
+              </option>
+              {FINAL_SYLLABUS_CATEGORIES.filter(
+                c => practicePart === 'all' || c.examPart === practicePart
+              ).map(c => (
                 <option key={c.id} value={c.id}>
                   {c.shortLabel}
                 </option>
@@ -1219,6 +1397,7 @@ export function MockExamView({ examHistory, onRecordExam, onNavigate }: MockExam
               <button
                 type="button"
                 onClick={() => {
+                  setPracticePart('all');
                   setPracticeFormat('all');
                   setPracticeCategory('all');
                   setPracticeDifficulty('All');
